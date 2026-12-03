@@ -7,7 +7,7 @@ function M.load()
 	math.random(os.time())
 
 	world = sim.generate_world{
-		population=5,
+		population=20,
 		update_wait_time=0.01,
 		-- election_time = 1,
 	}

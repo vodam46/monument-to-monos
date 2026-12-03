@@ -25,6 +25,7 @@ questions:
 -- TODO: destroying part of the monument
 -- TODO: restarting the loop
 -- TODO: unhappiness
+-- TODO: make the monument actually look good! not just a black cube in space
 
 -- TODO: guide on how to use it
 
@@ -519,29 +520,50 @@ local function draw_chunk(world, x, y)
 
 		elseif chunk.material == 'wood' then
 			raylib.draw_cube(
-				{x, size*1.5+1, y},
+				{x, size*1.5, y},
 				0.2, size*3+2, 0.2,
 				world.materials_colors[chunk.material],
 				0,0,0,0
 			)
+
+			raylib.draw_cube(
+				{x, size*3+3, y},
+				0.5, 1, 0.5,
+				world.materials_colors['leaf'],
+				0,0,0,0
+			)
 			raylib.draw_cube(
 				{x, size*3+2, y},
-				0.5, size*3, 0.5,
+				1, 1, 1,
 				world.materials_colors['leaf'],
 				0,0,0,0
 			)
 			raylib.draw_cube(
 				{x, size*3+1, y},
-				1, size*3, 1,
+				1.5, 1, 1.5,
 				world.materials_colors['leaf'],
 				0,0,0,0
 			)
-			raylib.draw_cube(
-				{x, size*3, y},
-				2, size*3, 2,
-				world.materials_colors['leaf'],
-				0,0,0,0
-			)
+
+			-- raylib.draw_cube(
+			-- 	{x, size*3+2, y},
+			-- 	0.5, size*3, 0.5,
+			-- 	world.materials_colors['leaf'],
+			-- 	0,0,0,0
+			-- )
+			-- raylib.draw_cube(
+			-- 	{x, size*3+1, y},
+			-- 	1, size*3, 1,
+			-- 	world.materials_colors['leaf'],
+			-- 	0,0,0,0
+			-- )
+			-- raylib.draw_cube(
+			-- 	{x, size*3, y},
+			-- 	2, size*3, 2,
+			-- 	world.materials_colors['leaf'],
+			-- 	0,0,0,0
+			-- )
+
 		end
 	end
 end

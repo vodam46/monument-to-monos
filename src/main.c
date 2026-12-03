@@ -123,9 +123,6 @@ int lua_draw_text(lua_State* L) {
 
 
 int main(void) {
-	// TODO: lua setup
-
-
 	lua_State* L = luaL_newstate();
 	luaL_openlibs(L);
 
@@ -199,7 +196,6 @@ int main(void) {
 
 		DrawCube((Vector3){camera.position.x, 0.0f, camera.position.z}, 1024.0f, 0.1f, 1024.0f, GREEN);
 
-		// TODO: draw lua
 		lua_getfield(L, -1, "draw");
 		lua_pushnumber(L, camera.position.x);
 		lua_pushnumber(L, camera.position.z);
