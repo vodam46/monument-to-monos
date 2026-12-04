@@ -9,6 +9,7 @@ LUAJIT=`pkg-config --cflags --libs luajit`
 
 
 sources=main.c
+lua_files=$(wildcard src/lua/*.lua)
 
 default: $(OUT)
 build: $(OUT)
@@ -31,11 +32,11 @@ dep/%.d: src/%.c | dep
 obj/%.o: src/%.c | obj
 	$(CC) $(LUAJIT) $(CFLAGS) -c -o $@ $(realpath $<)
 
-obj dep bin:
+obj dep bin bin/lua:
 	mkdir -p $@
 
-bin/lua: src/lua/* | bin
-	cp -r src/lua bin/lua
+bin/lua/%.lua: bin bin/lua src/lua/%.lua
+	cp src/lua/$*.lua $@
 
-$(OUT): $(addprefix obj/, $(sources:.c=.o)) | bin bin/lua
+$(OUT): $(addprefix obj/, $(sources:.c=.o)) | $(patsubst src/%,bin/%,$(lua_files)) bin
 	$(CC) $(CFLAGS) -o $@ $^ $(CLIBS) $(LUAJIT)
