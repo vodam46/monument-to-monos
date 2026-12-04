@@ -32,14 +32,9 @@
 -- TODO: models - draw in sim or in raylib?
 	-- for now in sim, if too slow rewrite to raylib
 
--- TODO: more complicated rotations!
--- rlPushMatrix, rlTranslatef, rlRotatef - separate functions for lua
-
 -- TODO: less magic numbers (colors, constants, ...), more config
 
 -- TODO: check that theres no memory leak - especially in the C wrapper
-
--- TODO: git
 
 -- TODO: different colored hard hats - they all have a meaning
 	-- white = engineer, yellow = worker, ...
@@ -505,7 +500,6 @@ function M.update(world, dt)
 end
 
 -- TODO: prettier resource sites
--- TODO: fix tree, should look like an actual tree
 local function draw_chunk(world, x, y)
 	local pos = vector(x, y)
 	local chunk = M.get_chunk(world, pos)
@@ -545,7 +539,6 @@ local function draw_chunk(world, x, y)
 end
 
 local function draw_mono(world, mono)
-	-- TODO: animations
 	local anglev
 	if world.state ~= 'dethroning' then
 		anglev = (mono.target or vector(0, 0)) - mono.position
