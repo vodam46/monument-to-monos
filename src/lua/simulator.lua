@@ -1,16 +1,9 @@
---[[
-questions:
-	what hardware will i have (i assume just 1 computer?)
-	how will i ensure its actually interesting?
-		- make the story visible for everyone?
-	some ideas for stuff the monos can do?
-	critique?
---]]
-
 -- TODO: better chunk generation
 	-- forests, mountains
 	-- shaped terrain
 	-- more materials
+		-- !!! make the wood look like wood
+		-- bricks
 
 -- TODO: monos have preferences
 -- TODO: better voting
@@ -20,6 +13,11 @@ questions:
 		-- hp, damage, speed, xp?
 
 -- TODO: activities for the monos to do when theyre being lazy
+	-- sleep
+	-- drink coffee
+	-- smoke
+	-- play cards
+	-- just look around
 
 -- TODO: preferences of the architect - tall, wide, spires, colors
 -- TODO: destroying part of the monument
@@ -207,11 +205,14 @@ function M.generate_world(config)
 	world.monos = {}
 	for i=1, world.config.population do
 		world.monos[i] = {
+			id=i,
 			position = vector(math.random(5), 0):rotate(math.random(0, 2000*math.pi)),
 			state = 'idle',
 			carrying = 'empty',
 			target = nil,
-			timer = 0
+			timer = 0,
+			-- TODO: more animations
+			animation = 'standing'	-- standing, moving, ...
 		}
 	end
 
@@ -325,10 +326,12 @@ local function find_resource(world, mono)
 end
 
 local function move_towards(mono, target, speed)
+	mono.animation = 'moving'
 	mono.position = mono.position + (target - mono.position):normalized()*speed
 end
 
 -- TODO: denest this
+-- TODO: clean it up, and prepare for the monos being lazy
 M.mono_ai = {
 	building = {
 		active = function(world, mono)
@@ -356,6 +359,7 @@ M.mono_ai = {
 					move_towards(mono, mono.target, world.config.update_wait_time)
 				end
 			else
+				mono.animation = 'standing'
 				mono.target = find_resource(world, mono)
 			end
 		end,
@@ -372,6 +376,8 @@ M.mono_ai = {
 				move_towards(mono, mono.position*2, world.config.update_wait_time)	-- move away from the center
 			elseif mono.position:magnitude() > world.monument.size+10 then
 				move_towards(mono, vector(0, 0), world.config.update_wait_time)
+			else
+				mono.animation = 'standing'
 			end
 		end,
 		idle = change_state('active')
@@ -394,6 +400,7 @@ M.architect_ai = {
 		-- end
 		if a.target then
 			if (a.position - a.target):magnitude() < 0.5 then
+				a.animation = 'standing'
 				a.target = nil
 			else
 				move_towards(a, a.target, world.config.update_wait_time)
@@ -444,6 +451,7 @@ M.world_ai = {
 		if world.timer then
 			if world.timer < 0 then
 				world.architect = world.monos[math.random(#world.monos)]
+				world.architect.carrying = 'empty'
 				world.state = 'building'
 				world.timer = nil
 			else
@@ -508,62 +516,30 @@ local function draw_chunk(world, x, y)
 			raylib.draw_cube(
 				{x, size/2, y},
 				1,1.1,1,
-				world.materials_colors[chunk.material],
-				0,0,0,0
-			)
+				world.materials_colors[chunk.material])
 			raylib.draw_cube(
 				{x, size/2, y},
 				size*3, size, size*3,
-				world.materials_colors[chunk.material],
-				0,0,0,0
-			)
+				world.materials_colors[chunk.material])
 
 		elseif chunk.material == 'wood' then
 			raylib.draw_cube(
 				{x, size*1.5, y},
 				0.2, size*3+2, 0.2,
-				world.materials_colors[chunk.material],
-				0,0,0,0
-			)
+				world.materials_colors[chunk.material])
 
 			raylib.draw_cube(
 				{x, size*3+3, y},
 				0.5, 1, 0.5,
-				world.materials_colors['leaf'],
-				0,0,0,0
-			)
+				world.materials_colors['leaf'])
 			raylib.draw_cube(
 				{x, size*3+2, y},
 				1, 1, 1,
-				world.materials_colors['leaf'],
-				0,0,0,0
-			)
+				world.materials_colors['leaf'])
 			raylib.draw_cube(
 				{x, size*3+1, y},
 				1.5, 1, 1.5,
-				world.materials_colors['leaf'],
-				0,0,0,0
-			)
-
-			-- raylib.draw_cube(
-			-- 	{x, size*3+2, y},
-			-- 	0.5, size*3, 0.5,
-			-- 	world.materials_colors['leaf'],
-			-- 	0,0,0,0
-			-- )
-			-- raylib.draw_cube(
-			-- 	{x, size*3+1, y},
-			-- 	1, size*3, 1,
-			-- 	world.materials_colors['leaf'],
-			-- 	0,0,0,0
-			-- )
-			-- raylib.draw_cube(
-			-- 	{x, size*3, y},
-			-- 	2, size*3, 2,
-			-- 	world.materials_colors['leaf'],
-			-- 	0,0,0,0
-			-- )
-
+				world.materials_colors['leaf'])
 		end
 	end
 end
@@ -578,73 +554,114 @@ local function draw_mono(world, mono)
 		anglev = target - mono.position
 	end
 	local angler = anglev:angle()%(2*math.pi)
-	local anglea = (180*angler)/math.pi
+	local anglea = 180*angler/math.pi
+
+	local mono_timer = world.time + mono.id*100
+
+	raylib.rlPushMatrix()
+	raylib.rlTranslatef(mono.position.x, 0, mono.position.y)
+	if mono.animation == 'moving' then
+		raylib.rlTranslatef(
+			0,
+			math.sin(20*mono_timer + math.pi/2)/60,
+			0
+		)
+	end
+	raylib.rlRotatef(anglea, 0, 1, 0)
 
 	local mcolor = raylib.create_color(168, 192, 144, 255)
-	local forward = vector(1, 0):rotate(angler)
-	local side = vector(1, 0):rotate(angler+math.pi/2)
+	local forward = vector(1, 0)
+	local side = vector(0, 1)
 
-	raylib.draw_cube(
-		{mono.position.x, 1, mono.position.y},
+	raylib.draw_cube(	-- draw body
+		{0, 1, 0},
 		1, 1, 1,
-		mcolor,
-		anglea, 0, 1, 0
+		mcolor
 	)
 
 	for m=-1, 1, 2 do
+
+		raylib.rlPushMatrix()
+		raylib.rlTranslatef(m*side.x/4, 0.5, m*side.y/4)
+		raylib.rlRotatef(m*40*math.sin(10*mono_timer), 0, 0, 1)
 		raylib.draw_cube(	-- legs
-			{mono.position.x + m*side.x/4, 0.25, mono.position.y + m*side.y/4},
+			{0,-0.25,0},
 			0.1, 0.5, 0.1,
-			mcolor,
-			anglea, 0, 1, 0
+			mcolor
 		)
+		raylib.draw_cube(
+			{0.05,-0.45,0},
+			0.2,0.1,0.1,
+			mcolor
+		)
+		raylib.rlPopMatrix()
+
+		raylib.rlPushMatrix()
+		raylib.rlTranslatef(m*side.x/2, 1, m*side.y/2)
+		if mono.carrying ~= 'empty' then
+			raylib.rlRotatef(180, 0, 0, 1)
+		elseif mono.animation == 'moving' then
+			raylib.rlRotatef(-m*30*math.sin(10*mono_timer), 0, 0, 1)
+		end
 		raylib.draw_cube(	-- arms
-			{mono.position.x + m*side.x/2, mono.carrying == 'empty' and 0.6 or 1.6, mono.position.y + m*side.y/2},
+			{0, -0.5, 0},
 			0.1, 1, 0.1,
-			mcolor,
-			anglea, 0, 1, 0
+			mcolor
 		)
+		raylib.rlPopMatrix()
+
 		raylib.draw_cube(	-- eyes
-			{mono.position.x + forward.x/2 + m*side.x/3, 1, mono.position.y + forward.y/2 + m*side.y/3},
+			{forward.x/2 + m*side.x/3, 1, forward.y/2 + m*side.y/3},
 			0.2, 0.2, 0.2,
-			raylib.create_color(0, 0, 0, 255),
-			anglea, 0, 1, 0
-		)
+			raylib.create_color(0, 0, 0, 255))
 	end
-	raylib.draw_cube(
-		{mono.position.x + forward.x/2, 0.7, mono.position.y + forward.y/2},
+
+	raylib.draw_cube(	-- mouth
+		{forward.x/2, 0.7, forward.y/2},
 		0.1, 0.1, 0.6,
-		raylib.create_color(0, 0, 0, 255),
-		anglea, 0, 1, 0
+		raylib.create_color(0, 0, 0, 255)
 	)
 
 	if mono.carrying ~= 'empty' then
-		raylib.draw_cube(
-			{mono.position.x, 1.5, mono.position.y},
+		raylib.draw_cube(	-- the material cube
+			{0, 1.5, 0},
 			0.9, 0.9, 0.9,
-			world.materials_colors[mono.carrying],
-			anglea, 0, 1, 0
+			world.materials_colors[mono.carrying]
 		)
 	end
 	if world.architect == mono then
-		local yellow = raylib.create_color(255, 238, 0, 255)
+		local hat_color = raylib.create_color(255, 255, 255, 255)
+		-- local hat_color = raylib.create_color(255, 238, 0, 255)
 		raylib.draw_cube(
-			{mono.position.x, 1.35, mono.position.y},
+			{0, 1.35, 0},
 			1.2, 0.4, 1.2,
-			yellow,
-			anglea, 0, 1, 0
+			hat_color
 		)
 		raylib.draw_cube(
-			{mono.position.x+forward.x/2, 1.2, mono.position.y+forward.y/2},
+			{forward.x/2, 1.2, forward.y/2},
 			0.6, 0.1, 1.15,
-			yellow,
-			anglea, 0, 1, 0
+			hat_color
 		)
-	end
 
+	end
+	raylib.rlPopMatrix()
 
 	-- debugging information
 	-- TODO: delete for final build
+	local color
+	if mono.animation == 'moving' then
+		color = raylib.create_color(0, 255, 0, 255)
+	elseif mono.animation == 'standing' then
+		color = raylib.create_color(0, 0, 255, 255)
+	else
+		color = raylib.create_color(255, 0, 0, 255)
+	end
+	raylib.draw_cube(
+		{mono.position.x, 2, mono.position.y},
+		0.2, 0.2, 0.2,
+		color
+	)
+
 	local endp = mono.position + vector(1, 0):rotate(angler)
 	raylib.draw_line(
 		mono.position.x, 1.5, mono.position.y,
@@ -655,9 +672,7 @@ local function draw_mono(world, mono)
 		raylib.draw_cube(
 			{mono.target.x, 1.5, mono.target.y},
 			0.1, 0.1, 0.1,
-			raylib.create_color(255, 255, 255, 255),
-			0, 0, 0, 0
-		)
+			raylib.create_color(255, 255, 255, 255))
 	end
 end
 
@@ -677,12 +692,11 @@ function M.draw(world, cx, cy)
 	end
 
 	raylib.draw_cube(
-		{0, 0.5, 0},
+		{0, world.monument.size/2, 0},
 		world.monument.size,
 		world.monument.size,
 		world.monument.size,
-		raylib.create_color(0, 0, 0, 255),
-		0,0,0,0
+		raylib.create_color(0, 0, 0, 255)
 	)
 
 	raylib.draw_text(
