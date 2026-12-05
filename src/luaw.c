@@ -9,8 +9,12 @@
 #include <lauxlib.h>
 #include <luajit.h>
 
+#include "luaw.h"
+#include "noise.h"
 
-static void dumpstack(lua_State *L) {
+#include "draw_text.h"
+
+void dumpstack(lua_State *L) {
 	int top=lua_gettop(L);
 	for (int i=1; i <= top; i++) {
 		printf("%d\t%s\t", i, luaL_typename(L,i));
@@ -97,7 +101,7 @@ int lua_draw_cube(lua_State* L) {
 	lua_pushnumber(L, 3);
 	lua_gettable(L, -2);
 	float z = lua_tonumber(L, -1);
-	lua_pop(L, 1);
+	lua_pop(L, 2);
 
 	DrawCube((Vector3){x, y, z}, width, height, length, *c);
 	DrawCubeWires((Vector3){x, y, z}, width, height, length, BLACK);
@@ -119,8 +123,6 @@ int lua_create_color(lua_State* L) {
 	return 1;
 }
 
-#include "noise.c"
-
 int lua_perlin2d(lua_State* L) {
 	float x = lua_tonumber(L, -4),
 		  y = lua_tonumber(L, -3),
@@ -131,13 +133,58 @@ int lua_perlin2d(lua_State* L) {
 	return 1;
 }
 
-char* str = NULL;
+
 int lua_draw_text(lua_State* L) {
-	str = (char*)lua_tostring(L, -1);
-	lua_pop(L, 1);
+	char* str = (char*)lua_tostring(L, -5);
+	float x = lua_tonumber(L, -4),
+		  y = lua_tonumber(L, -3);
+	float h = lua_tonumber(L, -2);
+	Color* c = lua_touserdata(L, -1);
+	lua_pop(L, 5);
+	DrawText(str, x, y, h, *c);
 	return 0;
 }
 
+int lua_draw_rectangle(lua_State* L) {
+	float x = lua_tonumber(L, -5),
+		  y = lua_tonumber(L, -4),
+		  w = lua_tonumber(L, -3),
+		  h = lua_tonumber(L, -2);
+	Color* c = lua_touserdata(L, -1);
+	lua_pop(L, 5);
+	DrawRectangle(x, y, w, h, *c);
+	return 0;
+}
+
+// draw_text3d(text, {x, y, z}, size, color)
+int lua_draw_text3d(lua_State* L) {
+	Color* c = lua_touserdata(L, -1);
+	lua_pop(L, 1);
+	float fontSize = lua_tonumber(L, -1);;
+	lua_pop(L, 1);
+	Vector3 position;
+
+	lua_pushnumber(L, 1);
+	lua_gettable(L, -2);
+	position.x = lua_tonumber(L, -1);
+	lua_pop(L, 1);
+
+	lua_pushnumber(L, 2);
+	lua_gettable(L, -2);
+	position.y = lua_tonumber(L, -1);
+	lua_pop(L, 1);
+
+	lua_pushnumber(L, 3);
+	lua_gettable(L, -2);
+	position.z = lua_tonumber(L, -1);
+	lua_pop(L, 2);
+
+	char* str = (char*)lua_tostring(L, -1);
+	lua_pop(L, 1);
+
+	DrawText3D(GetFontDefault(), str, position, fontSize, 0.05, -0.1, true, *c);
+	return 0;
+}
 
 void create_raylib_table(lua_State* L) {
 	lua_newtable(L);
@@ -176,6 +223,14 @@ void create_raylib_table(lua_State* L) {
 
 	lua_pushstring(L, "draw_text");
 	lua_pushcfunction(L, lua_draw_text);
+	lua_rawset(L, -3);
+
+	lua_pushstring(L, "draw_text3d");
+	lua_pushcfunction(L, lua_draw_text3d);
+	lua_rawset(L, -3);
+
+	lua_pushstring(L, "draw_rectangle");
+	lua_pushcfunction(L, lua_draw_rectangle);
 	lua_rawset(L, -3);
 
 	lua_setglobal(L, "raylib");

@@ -1,8 +1,7 @@
 -- TODO: better chunk generation
-	-- forests, mountains
-	-- shaped terrain
 	-- more materials
 		-- !!! make the wood look like wood
+			-- make it little sticks
 		-- bricks
 
 -- TODO: monos have preferences
@@ -33,6 +32,7 @@
 	-- for now in sim, if too slow rewrite to raylib
 
 -- TODO: less magic numbers (colors, constants, ...), more config
+-- TODO: make the monos faster
 
 -- TODO: check that theres no memory leak - especially in the C wrapper
 
@@ -47,6 +47,8 @@
 
 -- TODO: make the world state switching depend on something else than time
 
+-- TODO: more names
+
 --[[
 
 # loops
@@ -57,6 +59,8 @@
 find material - (timer, look around?)
 |
 go to
+|
+|- be lazy - timer
 |
 mine - timer
 |
@@ -137,6 +141,7 @@ animations
 
 local vector = require'vector'
 local timer = require'timer'
+local names = require'names'
 
 local M = {}
 
@@ -152,6 +157,7 @@ M.default_config = {
 	monument_space = vector(5, 5),
 	update_wait_time = 0.1,
 	election_time = 5,
+	building_time=20,
 	monument_growth_mult = 0.01
 }
 
@@ -201,13 +207,15 @@ function M.generate_world(config)
 	for i=1, world.config.population do
 		world.monos[i] = {
 			id=i,
-			position = vector(math.random(5), 0):rotate(math.random(0, 2000*math.pi)),
+			position = vector(math.random()*5+1, 0):rotate(math.random()*1000000*math.pi),
 			state = 'idle',
 			carrying = 'empty',
 			target = nil,
 			timer = 0,
 			-- TODO: more animations
-			animation = 'standing'	-- standing, moving, ...
+			animation = 'standing',	-- standing, moving, ...
+			can_break=false, -- if the mono can take a break now
+			name=names[math.random(#names)],	-- TODO: show the name above the monos - 3d text rendering
 		}
 	end
 
@@ -330,32 +338,39 @@ end
 M.mono_ai = {
 	building = {
 		active = function(world, mono)
-			if mono.target then
-				if (mono.position - mono.target):magnitude() < 0.5 + (mono.carrying ~= 'empty' and world.monument.size or 0) then
-					if mono.carrying ~= 'empty' then
-						world.monument.size = world.monument.size
-							+ world.config.monument_growth_mult/math.sqrt(world.monument.size+1)
-						mono.target = nil
-						mono.carrying = 'empty'
-					else
-						local chunk = M.get_chunk(world, mono.target)
-						mono.carrying = chunk.material
-						mono.target = vector(0, 0)
-						chunk.amount = chunk.amount - 1
-						if chunk.amount <= 0 then
-							chunk.material = 'empty'
-						end
-					end
-				else
-					if mono.target ~= vector(0, 0) and M.get_chunk(world, mono.target).material == 'empty' then
-						mono.target = nil
-						return
-					end
-					move_towards(mono, mono.target, world.config.update_wait_time)
-				end
-			else
+			if mono.timer > 0 then
+				mono.timer = mono.timer - world.config.update_wait_time
+				return
+			end
+
+			if mono.target == nil then
 				mono.animation = 'standing'
 				mono.target = find_resource(world, mono)
+				mono.timer = math.random()*2
+				return
+			end
+
+			if (mono.position - mono.target):magnitude() < 0.5 + (mono.carrying ~= 'empty' and world.monument.size or 0) then
+				if mono.carrying ~= 'empty' then
+					world.monument.size = world.monument.size
+					+ world.config.monument_growth_mult/math.sqrt(world.monument.size+1)
+					mono.target = nil
+					mono.carrying = 'empty'
+				else
+					local chunk = M.get_chunk(world, mono.target)
+					mono.carrying = chunk.material
+					mono.target = vector(0, 0)
+					chunk.amount = chunk.amount - 1
+					if chunk.amount <= 0 then
+						chunk.material = 'empty'
+					end
+				end
+			else
+				if mono.target ~= vector(0, 0) and M.get_chunk(world, mono.target).material == 'empty' then
+					mono.target = nil
+					return
+				end
+				move_towards(mono, mono.target, world.config.update_wait_time)
 			end
 		end,
 		idle = change_state('active')	-- TODO: do some idling
@@ -410,7 +425,6 @@ M.architect_ai = {
 	end,
 	dethroning = function(world)
 		move_towards(world.architect, world.architect.position*2, world.config.update_wait_time*0.9)	-- run away as far as possible
-
 		-- local nearest
 		-- local arch_pos = world.architect.position
 		-- for _, mono in ipairs(world.monos) do
@@ -439,7 +453,7 @@ M.world_ai = {
 				world.timer = world.timer - world.config.update_wait_time
 			end
 		else
-			world.timer = 20
+			world.timer = world.config.building_time
 		end
 	end,
 	election = function(world)
@@ -576,7 +590,9 @@ local function draw_mono(world, mono)
 
 		raylib.rlPushMatrix()
 		raylib.rlTranslatef(m*side.x/4, 0.5, m*side.y/4)
-		raylib.rlRotatef(m*40*math.sin(10*mono_timer), 0, 0, 1)
+		if mono.animation == 'moving' then
+			raylib.rlRotatef(m*40*math.sin(10*mono_timer), 0, 0, 1)
+		end
 		raylib.draw_cube(	-- legs
 			{0,-0.25,0},
 			0.1, 0.5, 0.1,
@@ -594,7 +610,11 @@ local function draw_mono(world, mono)
 		if mono.carrying ~= 'empty' then
 			raylib.rlRotatef(180, 0, 0, 1)
 		elseif mono.animation == 'moving' then
-			raylib.rlRotatef(-m*30*math.sin(10*mono_timer), 0, 0, 1)
+			if world.state == 'dethroning' and mono ~= world.architect then
+				raylib.rlRotatef(500*mono_timer + m*90, 0, 0, 1)
+			else
+				raylib.rlRotatef(-m*30*math.sin(10*mono_timer), 0, 0, 1)
+			end
 		end
 		raylib.draw_cube(	-- arms
 			{0, -0.5, 0},
@@ -622,21 +642,28 @@ local function draw_mono(world, mono)
 			world.materials_colors[mono.carrying]
 		)
 	end
+	local hat_color
 	if world.architect == mono then
-		local hat_color = raylib.create_color(255, 255, 255, 255)
-		-- local hat_color = raylib.create_color(255, 238, 0, 255)
-		raylib.draw_cube(
-			{0, 1.35, 0},
-			1.2, 0.4, 1.2,
-			hat_color
-		)
-		raylib.draw_cube(
-			{forward.x/2, 1.2, forward.y/2},
-			0.6, 0.1, 1.15,
-			hat_color
-		)
-
+		hat_color = raylib.create_color(255, 255, 255, 255)
+	else
+		hat_color = raylib.create_color(255, 238, 0, 255)
 	end
+	raylib.draw_cube(
+		{0, 1.35, 0},
+		1.2, 0.4, 1.2,
+		hat_color
+	)
+	raylib.draw_cube(
+		{forward.x/2, 1.2, forward.y/2},
+		0.6, 0.1, 1.15,
+		hat_color
+	)
+
+	-- TODO: rotate the text so its proper way around
+	raylib.rlRotatef(-90, 1, 0, 0)
+	raylib.rlRotatef(90, 0, 0, 1)
+	raylib.draw_text3d(mono.name, {-0.5, 0, -2}, 0.25, raylib.create_color(0, 0, 0, 255))
+
 	raylib.rlPopMatrix()
 
 	-- debugging information
@@ -665,7 +692,8 @@ local function draw_mono(world, mono)
 		raylib.draw_cube(
 			{mono.target.x, 1.5, mono.target.y},
 			0.1, 0.1, 0.1,
-			raylib.create_color(255, 255, 255, 255))
+			raylib.create_color(255, 255, 255, 255)
+		)
 	end
 end
 
@@ -673,6 +701,7 @@ end
 -- TODO: culling? - how? - pass down whole camera struct?
 local materials_offset = 75
 function M.draw(world, cx, cy)
+	world.camera = vector(cx, cy)
 
 	for x=math.floor(cx)-materials_offset, math.ceil(cx)+materials_offset do
 		for y=math.floor(cy)-materials_offset, math.ceil(cy)+materials_offset do
@@ -691,12 +720,47 @@ function M.draw(world, cx, cy)
 		world.monument.size,
 		raylib.create_color(0, 0, 0, 255)
 	)
+end
 
-	raylib.draw_text(
-		string.format('X: %f Y: %f\n', cx, cy)..
-		world.state..'\n'
-		..tostring(world.timer)..'\n'
+function M.draw2d(world, width, height)
+	local info =
+		string.format('X: %d Y: %d', world.camera.x, world.camera.y) ..'\n'
+		..world.state..'\n'
+		..(world.timer and string.format('Time: %.3f', world.timer) or 'nil')..'\n'
 		..tostring(#world.monos)
+
+	local line_count = 0
+	local widest = 0
+	for line in info:gmatch('[^\n\r]+') do
+		line_count = line_count+1
+		widest = math.max(widest, #line*13)
+	end
+
+	raylib.draw_rectangle(
+		0, 0,
+		widest, line_count*20+5,
+		raylib.create_color(255, 255, 255, 255)
+	)
+	raylib.draw_text(
+		info,
+		0,
+		0,
+		20, raylib.create_color(0, 0, 0, 255)
+	)
+
+	-- TODO: news reel
+	raylib.draw_rectangle(
+		0, height-25,
+		width, 25,
+		raylib.create_color(255, 255, 255, 255)
+	)
+	local s = 'monument to monos '
+	local sw = #s*14-3*14
+	raylib.draw_text(
+		string.rep(s, width/#s/7),
+		-sw - world.time*100%math.ceil(sw),
+		height-20,
+		20, raylib.create_color(0, 0, 0, 255)
 	)
 end
 

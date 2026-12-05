@@ -21,4 +21,8 @@ function M.draw(x, y)
 	sim.draw(world, x, y)
 end
 
+function M.draw2d(width, height)
+	sim.draw2d(world, width, height)
+end
+
 return M

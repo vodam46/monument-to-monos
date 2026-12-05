@@ -7,8 +7,14 @@
 #include <lauxlib.h>
 #include <luajit.h>
 
-#include "luaw.c"
+#include "luaw.h"
 
+
+#if defined(PLATFORM_DESKTOP)
+    #define GLSL_VERSION            330
+#else   // PLATFORM_ANDROID, PLATFORM_WEB
+    #define GLSL_VERSION            100
+#endif
 
 int main(void) {
 	lua_State* L = luaL_newstate();
@@ -29,6 +35,8 @@ int main(void) {
 
 	InitWindow(screenWidth, screenHeight, "monument to monos");
 	ToggleFullscreen();
+
+	// Shader alphaDiscard = LoadShader(NULL, TextFormat("resources/shaders/glsl%i/alpha_discard.fs", GLSL_VERSION));
 
 	// camera setup
 	int cameraMode = CAMERA_FREE;
@@ -56,6 +64,8 @@ int main(void) {
 
 		BeginMode3D(camera);
 
+		// BeginShaderMode(alphaDiscard);
+
 		DrawCube((Vector3){camera.position.x, 100+camera.position.y, camera.position.z},
 				10, 10, 10, YELLOW);
 
@@ -71,10 +81,22 @@ int main(void) {
 			break;
 		}
 
+		// EndShaderMode();
+
 		EndMode3D();
 
-		DrawText(TextFormat("FPS: %d", GetFPS()), 0, 0, 20, BLACK);
-		DrawText(str, 0, 20, 20, BLACK);
+		lua_getfield(L, -1, "draw2d");
+		lua_pushnumber(L, GetScreenWidth());
+		lua_pushnumber(L, GetScreenHeight());
+		lua_pcall(L, 2, 0, 0);
+
+		if (lua_gettop(L) != 1) {
+			dumpstack(L);
+			break;
+		}
+
+		const char* str = TextFormat("FPS: %d", GetFPS());
+		DrawText(str, GetScreenWidth()-TextLength(str)*14, 0, 20, BLACK);
 
 		EndDrawing();
 	}
