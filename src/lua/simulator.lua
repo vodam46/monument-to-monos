@@ -407,6 +407,10 @@ M.mono_ai = {
 
 				world.monument.size = world.monument.size + world.config.monument_growth_mult
 				mono.carrying = 'empty'
+
+			else
+				mono.can_break = true;
+
 			end
 		end,
 		idle = change_state('active')	-- TODO: do some idling
