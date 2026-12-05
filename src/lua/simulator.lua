@@ -212,10 +212,11 @@ function M.generate_world(config)
 			carrying = 'empty',
 			target = nil,
 			timer = 0,
-			-- TODO: more animations
-			animation = 'standing',	-- standing, moving, ...
-			can_break=false, -- if the mono can take a break now
-			name=names[math.random(#names)],	-- TODO: show the name above the monos - 3d text rendering
+			-- TODO: more animations - split "lazy" into separate animations
+			-- standing, moving, mining, lazy, building, ...
+			animation = 'standing',
+			can_break=true, -- if the mono can take a break now
+			name=names[math.random(#names)],
 		}
 	end
 
@@ -337,40 +338,75 @@ end
 -- TODO: clean it up, and prepare for the monos being lazy
 M.mono_ai = {
 	building = {
+		-- TODO: rewrite using mono.state
 		active = function(world, mono)
+			-- TODO: check that the monos dont get stuck anymore
 			if mono.timer > 0 then
 				mono.timer = mono.timer - world.config.update_wait_time
 				return
 			end
 
-			if mono.target == nil then
-				mono.animation = 'standing'
-				mono.target = find_resource(world, mono)
-				mono.timer = math.random()*2
-				return
-			end
+			local target_dist
+			if mono.target then target_dist = (mono.position - mono.target):magnitude() end
 
-			if (mono.position - mono.target):magnitude() < 0.5 + (mono.carrying ~= 'empty' and world.monument.size or 0) then
-				if mono.carrying ~= 'empty' then
-					world.monument.size = world.monument.size
-					+ world.config.monument_growth_mult/math.sqrt(world.monument.size+1)
-					mono.target = nil
-					mono.carrying = 'empty'
-				else
-					local chunk = M.get_chunk(world, mono.target)
-					mono.carrying = chunk.material
-					mono.target = vector(0, 0)
-					chunk.amount = chunk.amount - 1
-					if chunk.amount <= 0 then
-						chunk.material = 'empty'
-					end
-				end
-			else
-				if mono.target ~= vector(0, 0) and M.get_chunk(world, mono.target).material == 'empty' then
-					mono.target = nil
-					return
-				end
+			if (mono.carrying == 'empty' and mono.target and M.get_chunk(world, mono.target).material == 'empty')
+				or (mono.target == nil and mono.carrying == 'empty' and mono.can_break == true) then
+				-- find material and be lazy
+				mono.animation = 'lazy'
+				mono.timer = 2
+				mono.can_break = false
+				mono.target = find_resource(world, mono)
+
+			elseif mono.target and target_dist >= 0.5 and mono.carrying == 'empty' then
+				-- go to target
 				move_towards(mono, mono.target, world.config.update_wait_time)
+				mono.can_break = true
+
+			elseif mono.can_break and mono.target and target_dist < 0.5 and mono.carrying == 'empty' then
+				-- be lazy
+				mono.animation = 'lazy'
+				mono.timer = 2
+				mono.can_break = false
+
+			elseif mono.can_break == false and mono.target and target_dist < 0.5 then
+				-- mine
+				mono.animation = 'mining'
+				mono.timer = 2
+				mono.can_break = true
+
+				local chunk = M.get_chunk(world, mono.target)
+				mono.carrying = chunk.material
+				chunk.amount = chunk.amount - 1
+				if chunk.amount <= 0 then
+					chunk.material = 'empty'
+				end
+
+			elseif mono.can_break == true and mono.target and target_dist < 0.5 then
+				-- be lazy
+				mono.animation = 'lazy'
+				mono.timer = 2
+				mono.can_break = false
+				mono.target = nil
+
+			elseif mono.target == nil and mono.position:magnitude() >= 0.5 and mono.carrying ~= 'empty' then
+				-- go back
+				move_towards(mono, vector(0, 0), world.config.update_wait_time)
+				mono.can_break = true
+
+			elseif mono.can_break == true and mono.position:magnitude() < 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
+				-- be lazy
+				mono.animation = 'lazy'
+				mono.timer = 2
+				mono.can_break = false
+
+			elseif mono.position:magnitude() < 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
+				-- build
+				mono.animation = 'building'
+				mono.timer = 2
+				mono.can_break = true
+
+				world.monument.size = world.monument.size + world.config.monument_growth_mult
+				mono.carrying = 'empty'
 			end
 		end,
 		idle = change_state('active')	-- TODO: do some idling
@@ -610,8 +646,12 @@ local function draw_mono(world, mono)
 		if mono.carrying ~= 'empty' then
 			raylib.rlRotatef(180, 0, 0, 1)
 		elseif mono.animation == 'moving' then
-			if world.state == 'dethroning' and mono ~= world.architect then
-				raylib.rlRotatef(500*mono_timer + m*90, 0, 0, 1)
+			if world.state == 'dethroning' then
+				if mono == world.architect then
+					raylib.rlRotatef(135 + 15*math.sin(20*mono_timer), 0, 0, 1)
+				else
+					raylib.rlRotatef(500*mono_timer + m*90, 0, 0, 1)
+				end
 			else
 				raylib.rlRotatef(-m*30*math.sin(10*mono_timer), 0, 0, 1)
 			end
@@ -623,15 +663,38 @@ local function draw_mono(world, mono)
 		)
 		raylib.rlPopMatrix()
 
+		local eye_color
+		if world.state == 'dethroning' then
+			if mono == world.architect then
+				eye_color = raylib.create_color(0, 0, 255, 255)
+			else
+				eye_color = raylib.create_color(255, 0, 0, 255)
+			end
+		else
+			eye_color = raylib.create_color(0, 0, 0, 255)
+		end
 		raylib.draw_cube(	-- eyes
 			{forward.x/2 + m*side.x/3, 1, forward.y/2 + m*side.y/3},
 			0.2, 0.2, 0.2,
-			raylib.create_color(0, 0, 0, 255))
+			eye_color
+		)
+		if world.state == 'dethroning' then
+			raylib.rlPushMatrix()
+			raylib.rlTranslatef(forward.x/1.9 + m*side.x/3, 1.1, forward.y/1.9 + m*side.y/3)
+			raylib.rlRotatef(mono == world.architect and -m*30 or m*30, 1, 0, 0)
+			raylib.draw_cube(
+				{0, 0, 0},
+				0.3, 0.1, 0.3,
+				raylib.create_color(0, 0, 0, 255)
+			)
+			raylib.rlPopMatrix()
+		end
 	end
 
 	raylib.draw_cube(	-- mouth
 		{forward.x/2, 0.7, forward.y/2},
-		0.1, 0.1, 0.6,
+		0.1, 0.1,
+		(world.state == 'dethroning' and mono == world.architect) and 0.1 or 0.6,
 		raylib.create_color(0, 0, 0, 255)
 	)
 
@@ -659,10 +722,11 @@ local function draw_mono(world, mono)
 		hat_color
 	)
 
-	-- TODO: rotate the text so its proper way around
+	raylib.rlPushMatrix()
 	raylib.rlRotatef(-90, 1, 0, 0)
 	raylib.rlRotatef(90, 0, 0, 1)
-	raylib.draw_text3d(mono.name, {-0.5, 0, -2}, 0.25, raylib.create_color(0, 0, 0, 255))
+	raylib.draw_text3d(mono.name, {-0.5, 0, -2.5}, 0.25, raylib.create_color(0, 0, 0, 255))
+	raylib.rlPopMatrix()
 
 	raylib.rlPopMatrix()
 
@@ -673,8 +737,12 @@ local function draw_mono(world, mono)
 		color = raylib.create_color(0, 255, 0, 255)
 	elseif mono.animation == 'standing' then
 		color = raylib.create_color(0, 0, 255, 255)
-	else
+	elseif mono.animation == 'mining' then
 		color = raylib.create_color(255, 0, 0, 255)
+	elseif mono.animation == 'lazy' then
+		color = raylib.create_color(255, 255, 255, 255)
+	elseif mono.animation == 'building' then
+		color = raylib.create_color(0, 0, 0, 255)
 	end
 	raylib.draw_cube(
 		{mono.position.x, 2, mono.position.y},
@@ -755,7 +823,7 @@ function M.draw2d(world, width, height)
 		raylib.create_color(255, 255, 255, 255)
 	)
 	local s = 'monument to monos '
-	local sw = #s*14-3*14
+	local sw = #s*14-4*14
 	raylib.draw_text(
 		string.rep(s, width/#s/7),
 		-sw - world.time*100%math.ceil(sw),

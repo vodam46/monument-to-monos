@@ -18,6 +18,13 @@ Marko
 Marek
 Martin
 Helena
+
+George
+Julius
+Caesar
+Tor
+Azor
+Zeus
 ]]
 
 local names_arr = {}
