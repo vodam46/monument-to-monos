@@ -146,14 +146,25 @@ M.default_config = {
 		{name='empty', colors = {0, 0, 0, 0}, chance = 75},
 		{name='stone', colors = {136, 140, 141, 255}, chance = 1},
 		{name='wood', colors = {218, 109, 66, 255}, chance = 2},
-		{name='leaf', colors = {0, 255, 0, 255}, chance=0},
 	},
 	resource_amount = 10,
 	monument_space = vector(5, 5),
 	update_wait_time = 0.1,
 	election_time = 5,
 	building_time=20,
-	monument_growth_mult = 0.01
+	monument_growth_mult = 0.05,
+	selecting_resources = 10,
+	graphics = {
+		colors = {
+			monos = {168, 192, 144, 255},
+			red = {255, 0, 0, 255},
+			green = {0, 255, 0, 255},
+			blue = {0, 0, 255, 255},
+			white = {255, 255, 255, 255},
+			black = {0, 0, 0, 255},
+			yellow = {255, 238, 0, 255}
+		}
+	}
 }
 
 local function copy_table(t)
@@ -221,20 +232,29 @@ function M.generate_world(config)
 
 	world.materials_array = {}
 	world.materials_sum = 0
-	world.materials_colors = {}
+	world.colors = {}
 	world.materials_dict = {}
 
 	for _, material in ipairs(world.config.materials) do
 		local name = material.name
 		table.insert(world.materials_array, name)
 		world.materials_sum = world.materials_sum + material.chance
-		world.materials_colors[name] = raylib.create_color(
+		world.colors[name] = raylib.create_color(
 			material.colors[1],
 			material.colors[2],
 			material.colors[3],
 			material.colors[4]
 		)
 		world.materials_dict[name] = material
+	end
+
+	for name, rgb in pairs(world.config.graphics.colors) do
+		world.colors[name] = raylib.create_color(
+			rgb[1],
+			rgb[2],
+			rgb[3],
+			rgb[4]
+		)
 	end
 
 	return world
@@ -313,7 +333,7 @@ local function find_resource(world, mono)
 
 	local i = 0
 
-	while #eligible < 10 do
+	while #eligible < world.config.selecting_resources do
 		local pos = vector(getSpiral(i)) + p
 		local chunk = M.get_chunk(world, pos)
 		if chunk.material ~= 'empty' then
@@ -382,24 +402,24 @@ M.mono_ai = {
 				mono.can_break = false
 				mono.target = nil
 
-			elseif mono.target == nil and mono.position:magnitude() >= 0.5 and mono.carrying ~= 'empty' then
+			elseif mono.target == nil and mono.position:magnitude() >= world.monument.size + 0.5 and mono.carrying ~= 'empty' then
 				-- go back
 				move_towards(mono, vector(0, 0), world.config.update_wait_time)
 				mono.can_break = true
 
-			elseif mono.can_break == true and mono.position:magnitude() < 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
+			elseif mono.can_break == true and mono.position:magnitude() < world.monument.size + 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
 				-- be lazy
 				mono.animation = 'lazy'
 				mono.timer = 2
 				mono.can_break = false
 
-			elseif mono.position:magnitude() < 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
+			elseif mono.position:magnitude() < world.monument.size + 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
 				-- build
 				mono.animation = 'building'
 				mono.timer = 2
 				mono.can_break = true
 
-				world.monument.size = world.monument.size + world.config.monument_growth_mult
+				world.monument.size = world.monument.size + world.config.monument_growth_mult/math.sqrt(world.monument.size+0.01)
 				mono.carrying = 'empty'
 
 			else
@@ -437,11 +457,6 @@ M.mono_ai = {
 M.architect_ai = {
 	building = function(world)
 		local a = world.architect
-		-- if a.target then
-		-- 	a.target = world.architect.position + vector(1, 0):rotate(world.time)
-		-- else
-		-- 	a.target = world.architect.position + vector(1, 0)
-		-- end
 		if a.target then
 			if (a.position - a.target):magnitude() < 0.5 then
 				a.animation = 'standing'
@@ -459,21 +474,6 @@ M.architect_ai = {
 	end,
 	dethroning = function(world)
 		move_towards(world.architect, world.architect.position*2, world.config.update_wait_time*0.9)	-- run away as far as possible
-		-- local nearest
-		-- local arch_pos = world.architect.position
-		-- for _, mono in ipairs(world.monos) do
-		-- 	if mono ~= world.architect then
-		-- 		if (not nearest) or (mono.position - arch_pos):magnitude() < (nearest.position - arch_pos):magnitude() then
-		-- 			nearest = mono
-		-- 		end
-		-- 	end
-		-- end
-		-- world.architect.target = world.architect.position + (world.architect.position - nearest.position)
-		-- move_towards(
-		-- 	world.architect,
-		-- 	world.architect.target,
-		-- 	world.config.update_wait_time * 0.9
-		-- )
 	end
 }
 
@@ -560,30 +560,36 @@ local function draw_chunk(world, x, y)
 			raylib.draw_cube(
 				{x, size/2, y},
 				1,1.1,1,
-				world.materials_colors[chunk.material])
+				world.colors[chunk.material]
+			)
 			raylib.draw_cube(
 				{x, size/2, y},
 				size*3, size, size*3,
-				world.materials_colors[chunk.material])
+				world.colors[chunk.material]
+			)
 
 		elseif chunk.material == 'wood' then
 			raylib.draw_cube(
 				{x, size*1.5, y},
 				0.2, size*3+2, 0.2,
-				world.materials_colors[chunk.material])
+				world.colors[chunk.material]
+			)
 
 			raylib.draw_cube(
 				{x, size*3+3, y},
 				0.5, 1, 0.5,
-				world.materials_colors['leaf'])
+				world.colors.green
+			)
 			raylib.draw_cube(
 				{x, size*3+2, y},
 				1, 1, 1,
-				world.materials_colors['leaf'])
+				world.colors.green
+			)
 			raylib.draw_cube(
 				{x, size*3+1, y},
 				1.5, 1, 1.5,
-				world.materials_colors['leaf'])
+				world.colors.green
+			)
 		end
 	end
 end
@@ -612,7 +618,7 @@ local function draw_mono(world, mono)
 	end
 	raylib.rlRotatef(anglea, 0, 1, 0)
 
-	local mcolor = raylib.create_color(168, 192, 144, 255)
+	local mcolor = world.colors.monos
 	local forward = vector(1, 0)
 	local side = vector(0, 1)
 
@@ -666,12 +672,12 @@ local function draw_mono(world, mono)
 		local eye_color
 		if world.state == 'dethroning' then
 			if mono == world.architect then
-				eye_color = raylib.create_color(0, 0, 255, 255)
+				eye_color = world.colors.blue
 			else
-				eye_color = raylib.create_color(255, 0, 0, 255)
+				eye_color = world.colors.red
 			end
 		else
-			eye_color = raylib.create_color(0, 0, 0, 255)
+			eye_color = world.colors.black
 		end
 		raylib.draw_cube(	-- eyes
 			{forward.x/2 + m*side.x/3, 1, forward.y/2 + m*side.y/3},
@@ -685,7 +691,7 @@ local function draw_mono(world, mono)
 			raylib.draw_cube(
 				{0, 0, 0},
 				0.3, 0.1, 0.3,
-				raylib.create_color(0, 0, 0, 255)
+				world.colors.black
 			)
 			raylib.rlPopMatrix()
 		end
@@ -695,21 +701,21 @@ local function draw_mono(world, mono)
 		{forward.x/2, 0.7, forward.y/2},
 		0.1, 0.1,
 		(world.state == 'dethroning' and mono == world.architect) and 0.1 or 0.6,
-		raylib.create_color(0, 0, 0, 255)
+		world.colors.black
 	)
 
 	if mono.carrying ~= 'empty' then
 		raylib.draw_cube(	-- the material cube
 			{0, 1.5, 0},
 			0.9, 0.9, 0.9,
-			world.materials_colors[mono.carrying]
+			world.colors[mono.carrying]
 		)
 	end
 	local hat_color
 	if world.architect == mono then
-		hat_color = raylib.create_color(255, 255, 255, 255)
+		hat_color = world.colors.white
 	else
-		hat_color = raylib.create_color(255, 238, 0, 255)
+		hat_color = world.colors.yellow
 	end
 	raylib.draw_cube(
 		{0, 1.35, 0},
@@ -725,7 +731,7 @@ local function draw_mono(world, mono)
 	raylib.rlPushMatrix()
 	raylib.rlRotatef(-90, 1, 0, 0)
 	raylib.rlRotatef(90, 0, 0, 1)
-	raylib.draw_text3d(mono.name, {-0.5, 0, -2.5}, 0.25, raylib.create_color(0, 0, 0, 255))
+	raylib.draw_text3d(mono.name, {-0.5, 0, -2.5}, 0.25, world.colors.black)
 	raylib.rlPopMatrix()
 
 	raylib.rlPopMatrix()
@@ -734,15 +740,15 @@ local function draw_mono(world, mono)
 	-- TODO: delete for final build
 	local color
 	if mono.animation == 'moving' then
-		color = raylib.create_color(0, 255, 0, 255)
+		color = world.colors.green
 	elseif mono.animation == 'standing' then
-		color = raylib.create_color(0, 0, 255, 255)
+		color = world.colors.blue
 	elseif mono.animation == 'mining' then
-		color = raylib.create_color(255, 0, 0, 255)
+		color = world.colors.red
 	elseif mono.animation == 'lazy' then
-		color = raylib.create_color(255, 255, 255, 255)
+		color = world.colors.white
 	elseif mono.animation == 'building' then
-		color = raylib.create_color(0, 0, 0, 255)
+		color = world.colors.black
 	end
 	raylib.draw_cube(
 		{mono.position.x, 2, mono.position.y},
@@ -754,13 +760,13 @@ local function draw_mono(world, mono)
 	raylib.draw_line(
 		mono.position.x, 1.5, mono.position.y,
 		endp.x, 1.5, endp.y,
-		raylib.create_color(0, 0, 0, 255)
+		world.colors.black
 	)
 	if mono.target then
 		raylib.draw_cube(
 			{mono.target.x, 1.5, mono.target.y},
 			0.1, 0.1, 0.1,
-			raylib.create_color(255, 255, 255, 255)
+			world.colors.white
 		)
 	end
 end
@@ -786,7 +792,7 @@ function M.draw(world, cx, cy)
 		world.monument.size,
 		world.monument.size,
 		world.monument.size,
-		raylib.create_color(0, 0, 0, 255)
+		world.colors.black
 	)
 end
 
@@ -807,20 +813,20 @@ function M.draw2d(world, width, height)
 	raylib.draw_rectangle(
 		0, 0,
 		widest, line_count*20+5,
-		raylib.create_color(255, 255, 255, 255)
+		world.colors.white
 	)
 	raylib.draw_text(
 		info,
 		0,
 		0,
-		20, raylib.create_color(0, 0, 0, 255)
+		20, world.colors.black
 	)
 
 	-- TODO: news reel
 	raylib.draw_rectangle(
 		0, height-25,
 		width, 25,
-		raylib.create_color(255, 255, 255, 255)
+		world.colors.white
 	)
 	local s = 'monument to monos '
 	local sw = #s*14-4*14
@@ -828,7 +834,7 @@ function M.draw2d(world, width, height)
 		string.rep(s, width/#s/7),
 		-sw - world.time*100%math.ceil(sw),
 		height-20,
-		20, raylib.create_color(0, 0, 0, 255)
+		20, world.colors.black
 	)
 end
 
