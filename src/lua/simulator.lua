@@ -7,7 +7,6 @@
 -- TODO: monos have preferences
 -- TODO: better voting
 
--- TODO: architect can sometimes escape? - returns after a while
 -- TODO: proper combat - no deathtouch
 		-- hp, damage, speed, xp?
 
@@ -27,9 +26,6 @@
 -- TODO: guide on how to use it
 
 -- TODO: architect speeches
-
--- TODO: models - draw in sim or in raylib?
-	-- for now in sim, if too slow rewrite to raylib
 
 -- TODO: less magic numbers (colors, constants, ...), more config
 -- TODO: make the monos faster
@@ -134,7 +130,6 @@ if far away from monument
 timers
 fighting
 speech making - proc gen speeches? - adlib
-(exiled architect)
 animations
 
 --]]
@@ -222,6 +217,7 @@ function M.generate_world(config)
 
 	world.time = 0
 	world.timer = nil
+	world.tick = 0
 
 	world.materials_array = {}
 	world.materials_sum = 0
@@ -334,8 +330,6 @@ local function move_towards(mono, target, speed)
 	mono.position = mono.position + (target - mono.position):normalized()*speed
 end
 
--- TODO: denest this
--- TODO: clean it up, and prepare for the monos being lazy
 M.mono_ai = {
 	building = {
 		-- TODO: rewrite using mono.state
@@ -539,16 +533,18 @@ M.world_ai = {
 
 function M.update(world, dt)
 	world.time = world.time + dt
-	if world.time < world.config.update_wait_time then return end
-	world.time = world.time - world.config.update_wait_time
+	world.tick = world.tick + dt
+	while world.tick > 0 do
+		world.tick = world.tick - world.config.update_wait_time
 
-	M.world_ai[world.state](world)
+		M.world_ai[world.state](world)
 
-	for _, mono in ipairs(world.monos) do
-		if mono == world.architect then
-			M.architect_ai[world.state](world)
-		else
-			M.mono_ai[world.state][mono.state](world, mono)
+		for _, mono in ipairs(world.monos) do
+			if mono == world.architect then
+				M.architect_ai[world.state](world)
+			else
+				M.mono_ai[world.state][mono.state](world, mono)
+			end
 		end
 	end
 end
@@ -610,7 +606,7 @@ local function draw_mono(world, mono)
 	if mono.animation == 'moving' then
 		raylib.rlTranslatef(
 			0,
-			math.sin(20*mono_timer + math.pi/2)/60,
+			math.sin(10*mono_timer + math.pi/2)/60,
 			0
 		)
 	end
@@ -631,7 +627,7 @@ local function draw_mono(world, mono)
 		raylib.rlPushMatrix()
 		raylib.rlTranslatef(m*side.x/4, 0.5, m*side.y/4)
 		if mono.animation == 'moving' then
-			raylib.rlRotatef(m*40*math.sin(10*mono_timer), 0, 0, 1)
+			raylib.rlRotatef(m*40*math.sin(5*mono_timer), 0, 0, 1)
 		end
 		raylib.draw_cube(	-- legs
 			{0,-0.25,0},
@@ -652,12 +648,12 @@ local function draw_mono(world, mono)
 		elseif mono.animation == 'moving' then
 			if world.state == 'dethroning' then
 				if mono == world.architect then
-					raylib.rlRotatef(135 + 15*math.sin(20*mono_timer), 0, 0, 1)
+					raylib.rlRotatef(135 + 15*math.sin(10*mono_timer), 0, 0, 1)
 				else
 					raylib.rlRotatef(500*mono_timer + m*90, 0, 0, 1)
 				end
 			else
-				raylib.rlRotatef(-m*30*math.sin(10*mono_timer), 0, 0, 1)
+				raylib.rlRotatef(-m*30*math.sin(5*mono_timer), 0, 0, 1)
 			end
 		end
 		raylib.draw_cube(	-- arms
@@ -771,7 +767,7 @@ end
 
 -- TODO: look into some optimizations for graphics
 -- TODO: culling? - how? - pass down whole camera struct?
-local materials_offset = 75
+local materials_offset = 50
 function M.draw(world, cx, cy)
 	world.camera = vector(cx, cy)
 
