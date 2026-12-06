@@ -1,3 +1,18 @@
+-- TODO: priorities
+	-- remove the building timer
+		-- monos happiness
+			-- monos preferences
+	-- random timers for laziness, mining, building - not all 2
+	-- corpses
+		-- random accidents when mining/building
+	-- combat
+	-- improve the election world state - not just monos standing around
+		-- make them discuss their opinion
+	-- news
+	-- information on the screen
+		-- how to use it, what it does, whats happening - explain the cycle
+	-- make the monument look good
+
 -- TODO: better chunk generation
 	-- more materials
 		-- !!! make the wood look like wood
@@ -11,6 +26,7 @@
 		-- hp, damage, speed, xp?
 
 -- TODO: activities for the monos to do when theyre being lazy
+		-- randomly choose from among them
 	-- sleep
 	-- drink coffee
 	-- smoke
@@ -18,7 +34,7 @@
 	-- just look around
 
 -- TODO: preferences of the architect - tall, wide, spires, colors
--- TODO: destroying part of the monument
+
 -- TODO: restarting the loop
 -- TODO: unhappiness
 -- TODO: make the monument actually look good! not just a black cube in space
@@ -27,17 +43,12 @@
 
 -- TODO: architect speeches
 
--- TODO: less magic numbers (colors, constants, ...), more config
--- TODO: make the monos faster
-
 -- TODO: check that theres no memory leak - especially in the C wrapper
-
--- TODO: different colored hard hats - they all have a meaning
-	-- white = engineer, yellow = worker, ...
 
 -- TODO: random skin colors
 
 -- TODO: better camera controls - first person, but with flying?
+		-- rotating camera round center mode - flip between the two
 
 -- TODO: make the final chase faster
 
@@ -147,6 +158,7 @@ M.default_config = {
 		{name='stone', colors = {136, 140, 141, 255}, chance = 1},
 		{name='wood', colors = {218, 109, 66, 255}, chance = 2},
 	},
+
 	resource_amount = 10,
 	monument_space = vector(5, 5),
 	update_wait_time = 0.1,
@@ -154,14 +166,21 @@ M.default_config = {
 	building_time=20,
 	monument_growth_mult = 0.05,
 	selecting_resources = 10,
+	distance_to_target = 1,
+
 	graphics = {
+		draw_distance = 75,
 		colors = {
 			monos = {168, 192, 144, 255},
+
 			red = {255, 0, 0, 255},
 			green = {0, 255, 0, 255},
 			blue = {0, 0, 255, 255},
+
 			white = {255, 255, 255, 255},
 			black = {0, 0, 0, 255},
+			grey = {200, 200, 200, 255},
+
 			yellow = {255, 238, 0, 255}
 		}
 	}
@@ -371,23 +390,25 @@ M.mono_ai = {
 				mono.can_break = false
 				mono.target = find_resource(world, mono)
 
-			elseif mono.target and target_dist >= 0.5 and mono.carrying == 'empty' then
+			elseif mono.target and target_dist >= world.config.distance_to_target and mono.carrying == 'empty' then
 				-- go to target
 				move_towards(mono, mono.target, world.config.update_wait_time)
 				mono.can_break = true
 
-			elseif mono.can_break and mono.target and target_dist < 0.5 and mono.carrying == 'empty' then
+			elseif mono.can_break and mono.target and target_dist < world.config.distance_to_target and mono.carrying == 'empty' then
 				-- be lazy
 				mono.animation = 'lazy'
 				mono.timer = 2
 				mono.can_break = false
 
-			elseif mono.can_break == false and mono.target and target_dist < 0.5 then
+			elseif mono.can_break == false and mono.target and target_dist < world.config.distance_to_target then
 				-- mine
 				mono.animation = 'mining'
 				mono.timer = 2
 				mono.can_break = true
 
+				-- TODO: some way to give it the material only after performing the animation?
+				-- or hide that it has it while its mining
 				local chunk = M.get_chunk(world, mono.target)
 				mono.carrying = chunk.material
 				chunk.amount = chunk.amount - 1
@@ -395,25 +416,25 @@ M.mono_ai = {
 					chunk.material = 'empty'
 				end
 
-			elseif mono.can_break == true and mono.target and target_dist < 0.5 then
+			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				-- be lazy
 				mono.animation = 'lazy'
 				mono.timer = 2
 				mono.can_break = false
 				mono.target = nil
 
-			elseif mono.target == nil and mono.position:magnitude() >= world.monument.size + 0.5 and mono.carrying ~= 'empty' then
+			elseif mono.target == nil and mono.position:magnitude() >= world.monument.size + world.config.distance_to_target and mono.carrying ~= 'empty' then
 				-- go back
 				move_towards(mono, vector(0, 0), world.config.update_wait_time)
 				mono.can_break = true
 
-			elseif mono.can_break == true and mono.position:magnitude() < world.monument.size + 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
+			elseif mono.can_break == true and mono.position:magnitude() < world.monument.size + world.config.distance_to_target and mono.target == nil and mono.carrying ~= 'empty' then
 				-- be lazy
 				mono.animation = 'lazy'
 				mono.timer = 2
 				mono.can_break = false
 
-			elseif mono.position:magnitude() < world.monument.size + 0.5 and mono.target == nil and mono.carrying ~= 'empty' then
+			elseif mono.position:magnitude() < world.monument.size + world.config.distance_to_target and mono.target == nil and mono.carrying ~= 'empty' then
 				-- build
 				mono.animation = 'building'
 				mono.timer = 2
@@ -423,7 +444,10 @@ M.mono_ai = {
 				mono.carrying = 'empty'
 
 			else
-				mono.can_break = true;
+				mono.can_break = not mono.can_break;
+				if mono.carrying ~= 'empty' then
+					mono.target = nil
+				end
 
 			end
 		end,
@@ -458,7 +482,7 @@ M.architect_ai = {
 	building = function(world)
 		local a = world.architect
 		if a.target then
-			if (a.position - a.target):magnitude() < 0.5 then
+			if (a.position - a.target):magnitude() < world.config.distance_to_target then
 				a.animation = 'standing'
 				a.target = nil
 			else
@@ -540,6 +564,7 @@ function M.update(world, dt)
 		M.world_ai[world.state](world)
 
 		for _, mono in ipairs(world.monos) do
+			-- mono.animation = 'mining'
 			if mono == world.architect then
 				M.architect_ai[world.state](world)
 			else
@@ -595,8 +620,13 @@ local function draw_chunk(world, x, y)
 end
 
 local function draw_mono(world, mono)
+
+	local mono_timer = world.time + mono.id*100
+
 	local anglev
-	if world.state ~= 'dethroning' then
+	if mono.animation == 'mining' then
+		anglev = vector(1,0):rotate(-5*mono_timer)
+	elseif world.state ~= 'dethroning' then
 		anglev = (mono.target or vector(0, 0)) - mono.position
 	else
 		local target = mono == world.architect and 2*world.architect.position or world.architect.position
@@ -605,10 +635,22 @@ local function draw_mono(world, mono)
 	local angler = anglev:angle()%(2*math.pi)
 	local anglea = 180*angler/math.pi
 
-	local mono_timer = world.time + mono.id*100
-
 	raylib.rlPushMatrix()
 	raylib.rlTranslatef(mono.position.x, 0, mono.position.y)
+	raylib.rlRotatef(anglea, 0, 1, 0)
+
+	--[[
+	drawing
+
+	standing - completely still - change?
+	moving - wobble arms and legs, bob whole body up and down
+	mining - spin around wildly with axe
+	lazy - sit down
+	building - hammer
+	--]]
+
+
+
 	if mono.animation == 'moving' then
 		raylib.rlTranslatef(
 			0,
@@ -616,24 +658,33 @@ local function draw_mono(world, mono)
 			0
 		)
 	end
-	raylib.rlRotatef(anglea, 0, 1, 0)
 
 	local mcolor = world.colors.monos
 	local forward = vector(1, 0)
 	local side = vector(0, 1)
 
-	raylib.draw_cube(	-- draw body
-		{0, 1, 0},
-		1, 1, 1,
-		mcolor
-	)
+	if mono.animation == 'lazy' then
+		raylib.draw_cube(
+			{0, 0.5, 0},
+			1, 1, 1,
+			mcolor
+		)
+	else
+		raylib.draw_cube(	-- draw body
+			{0, 1, 0},
+			1, 1, 1,
+			mcolor
+		)
+	end
 
 	for m=-1, 1, 2 do
-
 		raylib.rlPushMatrix()
 		raylib.rlTranslatef(m*side.x/4, 0.5, m*side.y/4)
 		if mono.animation == 'moving' then
 			raylib.rlRotatef(m*40*math.sin(5*mono_timer), 0, 0, 1)
+		elseif mono.animation == 'lazy' then
+			raylib.rlRotatef(-90, 0, 0, 1)
+			raylib.rlTranslatef(-0.45, -0.5, 0)
 		end
 		raylib.draw_cube(	-- legs
 			{0,-0.25,0},
@@ -649,7 +700,10 @@ local function draw_mono(world, mono)
 
 		raylib.rlPushMatrix()
 		raylib.rlTranslatef(m*side.x/2, 1, m*side.y/2)
-		if mono.carrying ~= 'empty' then
+		if mono.animation ~= 'mining' and mono.carrying ~= 'empty' then
+			if mono.animation == 'lazy' then
+				raylib.rlTranslatef(0, -0.5, 0)
+			end
 			raylib.rlRotatef(180, 0, 0, 1)
 		elseif mono.animation == 'moving' then
 			if world.state == 'dethroning' then
@@ -660,6 +714,44 @@ local function draw_mono(world, mono)
 				end
 			else
 				raylib.rlRotatef(-m*30*math.sin(5*mono_timer), 0, 0, 1)
+			end
+		elseif mono.animation == 'lazy' then
+			raylib.rlTranslatef(0, -0.5, 0)
+			raylib.rlRotatef(m*60, 1, 0, 0)
+		elseif mono.animation == 'building' then
+			if m == 1 then
+				raylib.rlRotatef(-90 + 30*math.sin(10*mono_timer), 0, 0, 1)
+
+				raylib.draw_cube(
+					{0.25, -1, 0},
+					0.5, 0.1, 0.1,
+					world.colors.black
+				)
+				raylib.draw_cube(
+					{0.5, -1, 0},
+					0.1, 0.3, 0.1,
+					world.colors.white
+				)
+			end
+		elseif mono.animation == 'mining' then
+			raylib.rlRotatef(-90, 0, 0, 1)
+
+			if m == 1 then
+				raylib.draw_cube(
+					{0, -1.05, -0.25},
+					0.1, 0.1, 1.6,
+					world.colors.black
+				)
+				raylib.draw_cube(
+					{0, -1.05, 0.6},
+					0.1, 0.75, 0.1,
+					world.colors.white
+				)
+				raylib.draw_cube(
+					{0, -1.2625, 0.4},
+					0.1, 0.325, 0.3,
+					world.colors.white
+				)
 			end
 		end
 		raylib.draw_cube(	-- arms
@@ -679,14 +771,18 @@ local function draw_mono(world, mono)
 		else
 			eye_color = world.colors.black
 		end
+		local eye_height = 1
+		if mono.animation == 'lazy' then
+			eye_height = 0.5
+		end
 		raylib.draw_cube(	-- eyes
-			{forward.x/2 + m*side.x/3, 1, forward.y/2 + m*side.y/3},
+			{forward.x/2 + m*side.x/3, eye_height, forward.y/2 + m*side.y/3},
 			0.2, 0.2, 0.2,
 			eye_color
 		)
 		if world.state == 'dethroning' then
 			raylib.rlPushMatrix()
-			raylib.rlTranslatef(forward.x/1.9 + m*side.x/3, 1.1, forward.y/1.9 + m*side.y/3)
+			raylib.rlTranslatef(forward.x/1.9 + m*side.x/3, eye_height+0.1, forward.y/1.9 + m*side.y/3)
 			raylib.rlRotatef(mono == world.architect and -m*30 or m*30, 1, 0, 0)
 			raylib.draw_cube(
 				{0, 0, 0},
@@ -697,19 +793,26 @@ local function draw_mono(world, mono)
 		end
 	end
 
+	local mouth_height = 0.7
+	if mono.animation == 'lazy' then mouth_height = 0.2 end
 	raylib.draw_cube(	-- mouth
-		{forward.x/2, 0.7, forward.y/2},
+		{forward.x/2, mouth_height, forward.y/2},
 		0.1, 0.1,
 		(world.state == 'dethroning' and mono == world.architect) and 0.1 or 0.6,
 		world.colors.black
 	)
 
-	if mono.carrying ~= 'empty' then
+	if mono.animation ~= 'mining' and mono.carrying ~= 'empty' then
+		raylib.rlPushMatrix()
+		if mono.animation == 'lazy' then
+			raylib.rlTranslatef(0, -0.5, 0)
+		end
 		raylib.draw_cube(	-- the material cube
 			{0, 1.5, 0},
 			0.9, 0.9, 0.9,
 			world.colors[mono.carrying]
 		)
+		raylib.rlPopMatrix()
 	end
 	local hat_color
 	if world.architect == mono then
@@ -717,13 +820,17 @@ local function draw_mono(world, mono)
 	else
 		hat_color = world.colors.yellow
 	end
+	local hat_height = 1.35
+	if mono.animation == 'lazy' then
+		hat_height = 0.85
+	end
 	raylib.draw_cube(
-		{0, 1.35, 0},
+		{0, hat_height, 0},
 		1.2, 0.4, 1.2,
 		hat_color
 	)
 	raylib.draw_cube(
-		{forward.x/2, 1.2, forward.y/2},
+		{forward.x/2, hat_height-0.15, forward.y/2},
 		0.6, 0.1, 1.15,
 		hat_color
 	)
@@ -773,12 +880,11 @@ end
 
 -- TODO: look into some optimizations for graphics
 -- TODO: culling? - how? - pass down whole camera struct?
-local materials_offset = 50
 function M.draw(world, cx, cy)
 	world.camera = vector(cx, cy)
 
-	for x=math.floor(cx)-materials_offset, math.ceil(cx)+materials_offset do
-		for y=math.floor(cy)-materials_offset, math.ceil(cy)+materials_offset do
+	for x=math.floor(cx)-world.config.graphics.draw_distance, math.ceil(cx)+world.config.graphics.draw_distance do
+		for y=math.floor(cy)-world.config.graphics.draw_distance, math.ceil(cy)+world.config.graphics.draw_distance do
 			draw_chunk(world, x, y)
 		end
 	end
@@ -786,6 +892,13 @@ function M.draw(world, cx, cy)
 	for _, mono in ipairs(world.monos) do
 		draw_mono(world, mono)
 	end
+
+
+	raylib.draw_cube(
+		{0, 0, 0},
+		2, 0.01, 2,
+		world.colors.grey
+	)
 
 	raylib.draw_cube(
 		{0, world.monument.size/2, 0},
