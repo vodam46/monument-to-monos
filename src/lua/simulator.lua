@@ -1,7 +1,4 @@
 -- TODO: priorities
-	-- remove the building timer
-		-- monos happiness
-			-- monos preferences
 	-- random timers for laziness, mining, building - not all 2
 	-- corpses
 		-- random accidents when mining/building
@@ -55,6 +52,8 @@
 -- TODO: make the world state switching depend on something else than time
 
 -- TODO: more names
+
+-- TODO: make them clump up less
 
 --[[
 
@@ -154,9 +153,11 @@ local M = {}
 M.default_config = {
 	population = 100,
 	materials = {
-		{name='empty', colors = {0, 0, 0, 0}, chance = 75},
-		{name='stone', colors = {136, 140, 141, 255}, chance = 1},
-		{name='wood', colors = {218, 109, 66, 255}, chance = 2},
+		{name='empty', colors = {0, 0, 0, 0},         chance = 75, like=false},
+		{name='stone', colors = {136, 140, 141, 255}, chance = 1,  like=true },
+		{name='wood',  colors = {218, 109, 66, 255},  chance = 2,  like=true },
+		-- TODO: more materials
+		-- TODO: generalize the rendering of it? - how
 	},
 
 	resource_amount = 10,
@@ -167,6 +168,8 @@ M.default_config = {
 	monument_growth_mult = 0.05,
 	selecting_resources = 10,
 	distance_to_target = 1,
+
+	happiness_limit = 0.5,
 
 	graphics = {
 		draw_distance = 75,
@@ -230,7 +233,7 @@ function M.generate_world(config)
 
 	world.monos = {}
 	for i=1, world.config.population do
-		world.monos[i] = {
+		local mono = {
 			id=i,
 			position = vector(math.random()*5+1, 0):rotate(math.random()*1000000*math.pi),
 			state = 'idle',
@@ -242,7 +245,17 @@ function M.generate_world(config)
 			animation = 'standing',
 			can_break=true, -- if the mono can take a break now
 			name=names[math.random(#names)],
+			happiness = 1,	-- TODO: a random value?
+			preferences = {}
 		}
+
+		for _, material in ipairs(world.config.materials) do
+			if material.like and math.random() >= 0.5 then
+				table.insert(mono.preferences, material.name)
+			end
+		end
+
+		world.monos[i] = mono
 	end
 
 	world.time = 0
@@ -319,6 +332,9 @@ function M.get_chunk(world, position)
 end
 
 
+local function be_sadder(mono, mult)
+	mono.happiness = mono.happiness * mult
+end
 
 local function change_state(new_state)
 	return function(_, mono)
@@ -346,6 +362,26 @@ local function getSpiral(i)
 end
 
 local function find_resource(world, mono)
+	local shared = {}
+	for _, name in ipairs(mono.preferences) do
+		shared[name] = false
+	end
+	local found = false
+	for _, name in ipairs(world.architect.preferences) do
+		if shared[name] == false then
+			found = true
+			shared[name] = true
+		end
+	end
+	if not found then
+		be_sadder(mono, 0.75)
+		for _, name in ipairs(world.materials_array) do
+			shared[name] = true
+		end
+	else
+		be_sadder(mono, 0.95)
+	end
+
 	local eligible = {}
 
 	local p = vector(math.floor(mono.position.x), math.floor(mono.position.y))
@@ -407,21 +443,22 @@ M.mono_ai = {
 				mono.timer = 2
 				mono.can_break = true
 
-				-- TODO: some way to give it the material only after performing the animation?
-				-- or hide that it has it while its mining
 				local chunk = M.get_chunk(world, mono.target)
 				mono.carrying = chunk.material
+
+			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
+				local chunk = M.get_chunk(world, mono.target)
 				chunk.amount = chunk.amount - 1
 				if chunk.amount <= 0 then
 					chunk.material = 'empty'
 				end
 
-			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				-- be lazy
 				mono.animation = 'lazy'
 				mono.timer = 2
 				mono.can_break = false
 				mono.target = nil
+
 
 			elseif mono.target == nil and mono.position:magnitude() >= world.monument.size + world.config.distance_to_target and mono.carrying ~= 'empty' then
 				-- go back
@@ -472,7 +509,7 @@ M.mono_ai = {
 	},
 	dethroning = {
 		active = function(world, mono)
-			move_towards(mono, world.architect.position, world.config.update_wait_time)
+			move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
 		end,
 		idle = change_state('active')
 	}
@@ -497,22 +534,29 @@ M.architect_ai = {
 		-- TODO: once architect has been elected, let them do a little speech?
 	end,
 	dethroning = function(world)
-		move_towards(world.architect, world.architect.position*2, world.config.update_wait_time*0.9)	-- run away as far as possible
+		move_towards(world.architect, world.architect.position*2, world.config.update_wait_time)	-- run away as far as possible
 	end
 }
 
 M.world_ai = {
 	building = function(world)
-		if world.timer then
-			if world.timer < 0 then
-				world.timer = nil
-				world.state = 'dethroning'
-			else
-				world.timer = world.timer - world.config.update_wait_time
-			end
-		else
-			world.timer = world.config.building_time
+		local total_happiness = 0
+		for _, mono in ipairs(world.monos) do
+			total_happiness = total_happiness + mono.happiness
 		end
+		if (total_happiness/#world.monos) < world.config.happiness_limit then
+			world.state = 'dethroning'
+		end
+		-- if world.timer then
+		-- 	if world.timer < 0 then
+		-- 		world.timer = nil
+		-- 		world.state = 'dethroning'
+		-- 	else
+		-- 		world.timer = world.timer - world.config.update_wait_time
+		-- 	end
+		-- else
+		-- 	world.timer = world.config.building_time
+		-- end
 	end,
 	election = function(world)
 		if world.timer then
@@ -521,6 +565,10 @@ M.world_ai = {
 				world.architect.carrying = 'empty'
 				world.state = 'building'
 				world.timer = nil
+
+				for _, mono in ipairs(world.monos) do
+					mono.happiness = 1
+				end
 			else
 				world.timer = world.timer - world.config.update_wait_time
 			end
@@ -564,7 +612,6 @@ function M.update(world, dt)
 		M.world_ai[world.state](world)
 
 		for _, mono in ipairs(world.monos) do
-			-- mono.animation = 'mining'
 			if mono == world.architect then
 				M.architect_ai[world.state](world)
 			else
@@ -619,8 +666,8 @@ local function draw_chunk(world, x, y)
 	end
 end
 
+-- TODO: clean this up - separate into functions?
 local function draw_mono(world, mono)
-
 	local mono_timer = world.time + mono.id*100
 
 	local anglev
@@ -638,18 +685,6 @@ local function draw_mono(world, mono)
 	raylib.rlPushMatrix()
 	raylib.rlTranslatef(mono.position.x, 0, mono.position.y)
 	raylib.rlRotatef(anglea, 0, 1, 0)
-
-	--[[
-	drawing
-
-	standing - completely still - change?
-	moving - wobble arms and legs, bob whole body up and down
-	mining - spin around wildly with axe
-	lazy - sit down
-	building - hammer
-	--]]
-
-
 
 	if mono.animation == 'moving' then
 		raylib.rlTranslatef(
@@ -791,14 +826,24 @@ local function draw_mono(world, mono)
 			)
 			raylib.rlPopMatrix()
 		end
-	end
 
-	local mouth_height = 0.7
-	if mono.animation == 'lazy' then mouth_height = 0.2 end
-	raylib.draw_cube(	-- mouth
-		{forward.x/2, mouth_height, forward.y/2},
-		0.1, 0.1,
-		(world.state == 'dethroning' and mono == world.architect) and 0.1 or 0.6,
+		if world.state ~= 'dethroning' or mono ~= world.architect then
+			raylib.rlPushMatrix()
+			raylib.rlTranslatef(forward.x/2 + m*side.x/6, 0.2, forward.y/2 + m*side.y/6)
+			if mono.animation ~= 'lazy' then raylib.rlTranslatef(0, 0.5, 0) end
+			raylib.rlRotatef(m*(mono.happiness-0.5)*40, 1, 0, 0)
+			raylib.rlTranslatef(0, 0, m*0.1)
+			raylib.draw_cube(	-- mouth sides
+				{0, 0, 0},
+				0.1, 0.1, 0.2,
+				world.colors.black
+			)
+			raylib.rlPopMatrix()
+		end
+	end
+	raylib.draw_cube(
+		{forward.x/2, mono.animation == 'lazy' and 0.2 or 0.7, forward.y/2},
+		0.1, 0.1, (world.state == 'dethroning' and mono == world.architect) and 0.1 or 0.4,
 		world.colors.black
 	)
 
@@ -910,11 +955,17 @@ function M.draw(world, cx, cy)
 end
 
 function M.draw2d(world, width, height)
+	local total_happiness = 0
+	for _, mono in ipairs(world.monos) do
+		total_happiness = total_happiness + mono.happiness
+	end
+
 	local info =
 		string.format('X: %d Y: %d', world.camera.x, world.camera.y) ..'\n'
 		..world.state..'\n'
 		..(world.timer and string.format('Time: %.3f', world.timer) or 'nil')..'\n'
-		..tostring(#world.monos)
+		..tostring(#world.monos)..'\n'
+		..(total_happiness/#world.monos)
 
 	local line_count = 0
 	local widest = 0

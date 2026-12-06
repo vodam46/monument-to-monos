@@ -1,24 +1,41 @@
 local names = [[
 Ivan
 Ivana
+Ada
 Adam
 Lenka
 Daniel
 David
 Max
 Klára
-
-Láďa
-Mirek
-Pepa
-Honza
-Zpytihněv
+Jitka
 
 Marko
 Marek
 Martin
 Helena
 
+Sofie
+Michal
+Lilian
+Filip
+Maxim
+Vít
+Jan
+Elias
+Lucie
+Nikola
+Šimon
+Vojtěch
+Ondra
+Rubén
+Nils
+
+Láďa
+Mirek
+Pepa
+Honza
+Zpytihněv
 George
 Julius
 Caesar
