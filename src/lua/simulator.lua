@@ -1,7 +1,6 @@
 -- TODO: priorities
 	-- random timers for laziness, mining, building - not all 2
-	-- corpses
-		-- random accidents when mining/building
+	-- random accidents when mining/building
 	-- combat
 	-- improve the election world state - not just monos standing around
 		-- make them discuss their opinion
@@ -156,7 +155,7 @@ M.default_config = {
 		{name='empty', colors = {0, 0, 0, 0},         chance = 75, like=false},
 		{name='stone', colors = {136, 140, 141, 255}, chance = 1,  like=true },
 		{name='wood',  colors = {218, 109, 66, 255},  chance = 2,  like=true },
-		-- TODO: more materials
+		-- TODO: more materials - dirt
 		-- TODO: generalize the rendering of it? - how
 	},
 
@@ -257,6 +256,8 @@ function M.generate_world(config)
 
 		world.monos[i] = mono
 	end
+
+	world.corpses = {}
 
 	world.time = 0
 	world.timer = nil
@@ -400,7 +401,24 @@ local function find_resource(world, mono)
 	return eligible[math.random(#eligible)]
 end
 
+local function make_corpse(world, mono)
+	local anglev
+	if mono.target then
+		anglev = mono.target - mono.position
+	elseif mono == world.architect then
+		anglev = world.architect.position - mono.position
+	end
+
+	local corpse = {
+		position = mono.position,
+		angle = 180*(anglev:angle())/math.pi,
+		architect = world.architect == mono,
+	}
+	table.insert(world.corpses, corpse)
+end
+
 local function move_towards(mono, target, speed)
+	-- TODO: make them avoid the monument
 	mono.animation = 'moving'
 	mono.position = mono.position + (target - mono.position):normalized()*speed
 end
@@ -526,7 +544,11 @@ M.architect_ai = {
 				move_towards(a, a.target, world.config.update_wait_time)
 			end
 		else
-			a.target = vector(math.random(2, world.monument.size + 2), 0):rotate(math.random(0,2000*math.pi))
+			a.target = vector(
+				math.random()*(math.sqrt(world.config.monument_space:magnitude())+world.monument.size)
+				+ world.monument.size,
+				0
+			):rotate(math.random(0,2000*math.pi))
 		end
 	end,
 	election = function(world)
@@ -596,6 +618,8 @@ M.world_ai = {
 			end
 		end
 		if dead then
+			make_corpse(world, world.architect)
+
 			table.remove(world.monos, architect_index)
 			world.architect = nil
 			world.state = 'election'
@@ -923,6 +947,57 @@ local function draw_mono(world, mono)
 	end
 end
 
+local function draw_corpse(world, corpse)
+	raylib.rlPushMatrix()
+	raylib.rlTranslatef(corpse.position.x, 0, corpse.position.y)
+	raylib.rlRotatef(corpse.angle, 0, 1, 0)
+	raylib.draw_cube(
+		{0, 0.5, 0},
+		1, 1, 1,
+		world.colors.monos
+	)
+
+	for s=-1, 1, 2 do
+		for m=-1, 1, 2 do
+			raylib.rlPushMatrix()
+			raylib.rlTranslatef(0.5, 0.5, s*1/3)
+			raylib.rlRotatef(m*45, 1, 0, 0)
+			raylib.draw_cube(
+				{0, 0, 0},
+				0.1, 0.1, 0.3,
+				world.colors.black
+			)
+			raylib.rlPopMatrix()
+		end
+	end
+
+	local hat_color
+	if corpse.architect then
+		hat_color = world.colors.white
+	else
+		hat_color = world.colors.yellow
+	end
+	local hat_height = 0.85
+	raylib.draw_cube(
+		{0, hat_height, 0},
+		1.2, 0.4, 1.2,
+		hat_color
+	)
+	raylib.draw_cube(
+		{0.5, hat_height-0.15, 0},
+		0.6, 0.1, 1.15,
+		hat_color
+	)
+
+	-- TODO: make it look more like a pool of blood
+	raylib.draw_cube(
+		{0, 0, 0},
+		3, 0.1, 3,
+		world.colors.red
+	)
+	raylib.rlPopMatrix()
+end
+
 -- TODO: look into some optimizations for graphics
 -- TODO: culling? - how? - pass down whole camera struct?
 function M.draw(world, cx, cy)
@@ -936,6 +1011,10 @@ function M.draw(world, cx, cy)
 
 	for _, mono in ipairs(world.monos) do
 		draw_mono(world, mono)
+	end
+
+	for _, corpse in ipairs(world.corpses) do
+		draw_corpse(world, corpse)
 	end
 
 

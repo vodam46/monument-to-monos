@@ -10,7 +10,8 @@ function M.load()
 		population=50,
 		update_wait_time=0.01,
 		-- election_time = 1,
-		-- building_time = 5
+		-- building_time = 5,
+		-- happiness_limit = 0.99,
 	}
 end
 
