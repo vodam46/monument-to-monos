@@ -1,3 +1,4 @@
+-- TODO: more names - find some name lists, ask classmates/friends
 local names = [[
 Ivan
 Ivana
@@ -8,7 +9,10 @@ Daniel
 David
 Max
 Klára
+Katka
 Jitka
+Tom
+Ludmila
 
 Marko
 Marek
@@ -42,6 +46,11 @@ Caesar
 Tor
 Azor
 Zeus
+Lukáš
+Drahoslav
+Řehoř
+Arnošt
+
 ]]
 
 local names_arr = {}

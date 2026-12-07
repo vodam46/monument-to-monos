@@ -3,7 +3,7 @@
 	-- random accidents when mining/building
 	-- combat
 	-- improve the election world state - not just monos standing around
-		-- make them discuss their opinion
+		-- make them discuss their opinion?
 	-- news
 	-- information on the screen
 		-- how to use it, what it does, whats happening - explain the cycle
@@ -53,6 +53,8 @@
 -- TODO: more names
 
 -- TODO: make them clump up less
+
+-- TODO: corpse names?
 
 --[[
 
@@ -155,7 +157,7 @@ M.default_config = {
 		{name='empty', colors = {0, 0, 0, 0},         chance = 75, like=false},
 		{name='stone', colors = {136, 140, 141, 255}, chance = 1,  like=true },
 		{name='wood',  colors = {218, 109, 66, 255},  chance = 2,  like=true },
-		-- TODO: more materials - dirt
+		-- TODO: more materials - dirt, uranium, typical monument materials (marble, bronze, metal, glass)
 		-- TODO: generalize the rendering of it? - how
 	},
 
@@ -245,7 +247,8 @@ function M.generate_world(config)
 			can_break=true, -- if the mono can take a break now
 			name=names[math.random(#names)],
 			happiness = 1,	-- TODO: a random value?
-			preferences = {}
+			preferences = {},
+			hp=1
 		}
 
 		for _, material in ipairs(world.config.materials) do
@@ -403,10 +406,12 @@ end
 
 local function make_corpse(world, mono)
 	local anglev
-	if mono.target then
-		anglev = mono.target - mono.position
-	elseif mono == world.architect then
-		anglev = world.architect.position - mono.position
+	if mono == world.architect and world.state == 'dethroning' then
+		anglev = mono.position
+	elseif mono.target then
+		anglev = (mono.target - mono.position)
+	else
+		anglev = -mono.position
 	end
 
 	local corpse = {
@@ -465,6 +470,7 @@ M.mono_ai = {
 				mono.carrying = chunk.material
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
+				-- TODO: have an accident
 				local chunk = M.get_chunk(world, mono.target)
 				chunk.amount = chunk.amount - 1
 				if chunk.amount <= 0 then
@@ -527,7 +533,11 @@ M.mono_ai = {
 	},
 	dethroning = {
 		active = function(world, mono)
-			move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
+			if mono.happiness < world.config.happiness_limit then
+				move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
+			else
+				mono.animation = 'standing'
+			end
 		end,
 		idle = change_state('active')
 	}
@@ -613,7 +623,8 @@ M.world_ai = {
 		for i, mono in ipairs(world.monos) do
 			if mono == world.architect then
 				architect_index = i
-			elseif (mono.position - world.architect.position):magnitude() < 1 then
+			elseif (mono.position - world.architect.position):magnitude() < 1
+				and mono.happiness < world.config.happiness_limit then
 				dead = true
 			end
 		end
@@ -768,7 +779,7 @@ local function draw_mono(world, mono)
 			if world.state == 'dethroning' then
 				if mono == world.architect then
 					raylib.rlRotatef(135 + 15*math.sin(10*mono_timer), 0, 0, 1)
-				else
+				elseif mono.happiness < world.config.happiness_limit then
 					raylib.rlRotatef(500*mono_timer + m*90, 0, 0, 1)
 				end
 			else
@@ -824,8 +835,10 @@ local function draw_mono(world, mono)
 		if world.state == 'dethroning' then
 			if mono == world.architect then
 				eye_color = world.colors.blue
-			else
+			elseif mono.happiness < world.config.happiness_limit then
 				eye_color = world.colors.red
+			else
+				eye_color = world.colors.black
 			end
 		else
 			eye_color = world.colors.black
@@ -839,7 +852,10 @@ local function draw_mono(world, mono)
 			0.2, 0.2, 0.2,
 			eye_color
 		)
-		if world.state == 'dethroning' then
+
+		if world.state == 'dethroning'
+			and (mono == world.architect
+				or mono.happiness < world.config.happiness_limit) then
 			raylib.rlPushMatrix()
 			raylib.rlTranslatef(forward.x/1.9 + m*side.x/3, eye_height+0.1, forward.y/1.9 + m*side.y/3)
 			raylib.rlRotatef(mono == world.architect and -m*30 or m*30, 1, 0, 0)
@@ -909,6 +925,20 @@ local function draw_mono(world, mono)
 	raylib.rlRotatef(90, 0, 0, 1)
 	raylib.draw_text3d(mono.name, {-0.5, 0, -2.5}, 0.25, world.colors.black)
 	raylib.rlPopMatrix()
+
+	if mono.hp ~= 1 then
+		-- TODO: draw this a little bit better?
+		raylib.draw_cube(
+			{0, 2, 0.5-mono.hp/2},
+			0.01, 0.1, mono.hp,
+			world.colors.red
+		)
+		raylib.draw_cube(
+			{-0.01, 2, 0},
+			0.01, 0.1, 1,
+			world.colors.white
+		)
+	end
 
 	raylib.rlPopMatrix()
 
