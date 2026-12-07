@@ -1,7 +1,6 @@
 -- TODO: priorities
 	-- random timers for laziness, mining, building - not all 2
-	-- random accidents when mining/building
-	-- combat
+	-- better combat - make it look good
 	-- improve the election world state - not just monos standing around
 		-- make them discuss their opinion?
 	-- news
@@ -55,6 +54,8 @@
 -- TODO: make them clump up less
 
 -- TODO: corpse names?
+
+-- TODO: fix bug with monument being wrong size
 
 --[[
 
@@ -170,7 +171,12 @@ M.default_config = {
 	selecting_resources = 10,
 	distance_to_target = 1,
 
+	accident_chance = 0.1,
+	accident_damage = 1/3 + 1/1000,
+
 	happiness_limit = 0.5,
+	attack_cooldown = 1,
+	damage = 0.1,
 
 	graphics = {
 		draw_distance = 75,
@@ -248,7 +254,8 @@ function M.generate_world(config)
 			name=names[math.random(#names)],
 			happiness = 1,	-- TODO: a random value?
 			preferences = {},
-			hp=1
+			hp=1,
+			attack_timer
 		}
 
 		for _, material in ipairs(world.config.materials) do
@@ -471,17 +478,23 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				-- TODO: have an accident
-				local chunk = M.get_chunk(world, mono.target)
-				chunk.amount = chunk.amount - 1
-				if chunk.amount <= 0 then
-					chunk.material = 'empty'
+				if math.random() < world.config.accident_chance then
+					mono.hp = mono.hp - world.config.accident_damage
 				end
 
-				-- be lazy
-				mono.animation = 'lazy'
-				mono.timer = 2
-				mono.can_break = false
-				mono.target = nil
+				if mono.hp > 0 then
+					local chunk = M.get_chunk(world, mono.target)
+					chunk.amount = chunk.amount - 1
+					if chunk.amount <= 0 then
+						chunk.material = 'empty'
+					end
+
+					-- be lazy
+					mono.animation = 'lazy'
+					mono.timer = 2
+					mono.can_break = false
+					mono.target = nil
+				end
 
 
 			elseif mono.target == nil and mono.position:magnitude() >= world.monument.size + world.config.distance_to_target and mono.carrying ~= 'empty' then
@@ -534,7 +547,19 @@ M.mono_ai = {
 	dethroning = {
 		active = function(world, mono)
 			if mono.happiness < world.config.happiness_limit then
-				move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
+				if (mono.position - world.architect.position):magnitude() >= world.config.distance_to_target then
+					move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
+				end
+				if mono.attack_timer == nil then
+					mono.attack_timer = world.config.attack_cooldown
+				end
+				if mono.attack_timer > 0 then
+					mono.attack_timer = mono.attack_timer - world.config.update_wait_time
+				end
+				if mono.attack_timer <= 0 and (mono.position - world.architect.position):magnitude() < world.config.distance_to_target then
+					world.architect.hp = world.architect.hp - world.config.damage
+					mono.attack_timer = world.config.attack_cooldown
+				end
 			else
 				mono.animation = 'standing'
 			end
@@ -574,21 +599,13 @@ M.world_ai = {
 	building = function(world)
 		local total_happiness = 0
 		for _, mono in ipairs(world.monos) do
-			total_happiness = total_happiness + mono.happiness
+			if mono ~= world.architect then
+				total_happiness = total_happiness + mono.happiness
+			end
 		end
-		if (total_happiness/#world.monos) < world.config.happiness_limit then
+		if (total_happiness/(#world.monos-1)) < world.config.happiness_limit then
 			world.state = 'dethroning'
 		end
-		-- if world.timer then
-		-- 	if world.timer < 0 then
-		-- 		world.timer = nil
-		-- 		world.state = 'dethroning'
-		-- 	else
-		-- 		world.timer = world.timer - world.config.update_wait_time
-		-- 	end
-		-- else
-		-- 	world.timer = world.config.building_time
-		-- end
 	end,
 	election = function(world)
 		if world.timer then
@@ -618,25 +635,32 @@ M.world_ai = {
 		end
 	end,
 	dethroning = function(world)
-		local architect_index = 0
-		local dead = false
-		for i, mono in ipairs(world.monos) do
-			if mono == world.architect then
-				architect_index = i
-			elseif (mono.position - world.architect.position):magnitude() < 1
-				and mono.happiness < world.config.happiness_limit then
-				dead = true
-			end
-		end
-		if dead then
-			make_corpse(world, world.architect)
-
-			table.remove(world.monos, architect_index)
-			world.architect = nil
+		if world.architect == nil then
 			world.state = 'election'
 		end
 	end
 }
+
+local function clean_up_dead(world)
+	local l = 1
+	for r = 1, #world.monos do
+		local mono = world.monos[r]
+		if mono.hp > 0 then
+			if l ~= r then
+				world.monos[l] = mono
+				world.monos[r] = nil
+			end
+			l = l + 1
+		else
+			make_corpse(world, mono)
+			world.monos[r] = nil
+		end
+	end
+
+	if world.architect and world.architect.hp <= 0 then
+		world.architect = nil
+	end
+end
 
 function M.update(world, dt)
 	world.time = world.time + dt
@@ -653,6 +677,8 @@ function M.update(world, dt)
 				M.mono_ai[world.state][mono.state](world, mono)
 			end
 		end
+
+		clean_up_dead(world)
 	end
 end
 
@@ -710,9 +736,11 @@ local function draw_mono(world, mono)
 		anglev = vector(1,0):rotate(-5*mono_timer)
 	elseif world.state ~= 'dethroning' then
 		anglev = (mono.target or vector(0, 0)) - mono.position
-	else
+	elseif world.architect ~= nil then
 		local target = mono == world.architect and 2*world.architect.position or world.architect.position
 		anglev = target - mono.position
+	else
+		anglev = -mono.position
 	end
 	local angler = anglev:angle()%(2*math.pi)
 	local anglea = 180*angler/math.pi
@@ -1066,7 +1094,9 @@ end
 function M.draw2d(world, width, height)
 	local total_happiness = 0
 	for _, mono in ipairs(world.monos) do
-		total_happiness = total_happiness + mono.happiness
+		if mono ~= world.architect then
+			total_happiness = total_happiness + mono.happiness
+		end
 	end
 
 	local info =
@@ -1074,7 +1104,7 @@ function M.draw2d(world, width, height)
 		..world.state..'\n'
 		..(world.timer and string.format('Time: %.3f', world.timer) or 'nil')..'\n'
 		..tostring(#world.monos)..'\n'
-		..(total_happiness/#world.monos)
+		..(total_happiness/(#world.monos-1))
 
 	local line_count = 0
 	local widest = 0

@@ -54,7 +54,7 @@ Arnošt
 ]]
 
 local names_arr = {}
-for name in names:gmatch('[^\r\n]+') do
+for name in names:gmatch('[^ \r\n]+') do
 	table.insert(names_arr, name)
 end
 
