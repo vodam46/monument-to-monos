@@ -6,7 +6,8 @@
 	-- news
 	-- information on the screen
 		-- how to use it, what it does, whats happening - explain the cycle
-	-- make the monument look good
+	-- some config options about the monument
+		-- width, height - architect preferences
 
 -- TODO: better chunk generation
 	-- more materials
@@ -16,9 +17,6 @@
 
 -- TODO: monos have preferences
 -- TODO: better voting
-
--- TODO: proper combat - no deathtouch
-		-- hp, damage, speed, xp?
 
 -- TODO: activities for the monos to do when theyre being lazy
 		-- randomly choose from among them
@@ -55,7 +53,7 @@
 
 -- TODO: corpse names?
 
--- TODO: fix bug with monument being wrong size
+-- TODO: proper distances for the monument - now that its not a cube the monument.size doesnt work
 
 --[[
 
@@ -167,7 +165,7 @@ M.default_config = {
 	update_wait_time = 0.1,
 	election_time = 5,
 	building_time=20,
-	monument_growth_mult = 0.05,
+	monument_growth_mult = 0.1,
 	selecting_resources = 10,
 	distance_to_target = 1,
 
@@ -233,6 +231,7 @@ function M.generate_world(config)
 	world.architect = nil
 
 	world.monument = {
+		tiles = {},	-- tile = {x,y,z, progress, material}
 		size = 0
 	}
 
@@ -435,6 +434,69 @@ local function move_towards(mono, target, speed)
 	mono.position = mono.position + (target - mono.position):normalized()*speed
 end
 
+local function split_string(s, sep)
+	local res = {}
+	for k in string.gmatch(s, "[^"..sep.."]+") do
+		table.insert(res, k)
+	end
+	return res
+end
+
+local function build_monument(world, material)
+	local available = {}
+	for _, tile in ipairs(world.monument.tiles) do
+		if tile.progress < 1 and tile.material == material then
+			tile.progress = math.min(1, tile.progress + world.config.monument_growth_mult)
+			return
+		end
+
+		available[string.format("%d,%d,%d", tile.x, tile.y, tile.z)] = false
+
+		if tile.y == 0 then
+			for _, position in ipairs({
+				{tile.x+1, tile.y, tile.z  },
+				{tile.x-1, tile.y, tile.z  },
+				{tile.x,   tile.y, tile.z+1},
+				{tile.x,   tile.y, tile.z-1},}) do
+				local x, y, z = unpack(position)
+				local s = string.format("%d,%d,%d", x, y, z)
+				if available[s] == nil then available[s] = true end
+			end
+		end
+
+
+		if tile.progress >= 1 and available[string.format("%d,%d,%d", tile.x, tile.y+1, tile.z)] == nil then
+			available[string.format("%d,%d,%d", tile.x,   tile.y+1, tile.z)] = true
+		end
+	end
+	local options = {}
+	for pos, val in pairs(available) do
+		if val then
+			local _, y, _ = unpack(split_string(pos, ","))
+			table.insert(options, pos)
+			if tonumber(y) > 0 then
+				table.insert(options, pos)
+			end
+		end
+	end
+
+	if #options == 0 then
+		table.insert(options, "0,0,0")
+	end
+
+
+	local x, y, z = unpack(split_string(options[math.random(#options)], ","))
+
+	table.insert(world.monument.tiles, {
+		x = tonumber(x),
+		y = tonumber(y),
+		z = tonumber(z),
+		progress = world.config.monument_growth_mult,
+		material = material
+	})
+	world.monument.size = math.max(math.sqrt(x^2 + z^2), world.monument.size)
+end
+
 M.mono_ai = {
 	building = {
 		-- TODO: rewrite using mono.state
@@ -477,9 +539,9 @@ M.mono_ai = {
 				mono.carrying = chunk.material
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
-				-- TODO: have an accident
 				if math.random() < world.config.accident_chance then
 					mono.hp = mono.hp - world.config.accident_damage
+					be_sadder(mono, 0.6)
 				end
 
 				if mono.hp > 0 then
@@ -514,7 +576,7 @@ M.mono_ai = {
 				mono.timer = 2
 				mono.can_break = true
 
-				world.monument.size = world.monument.size + world.config.monument_growth_mult/math.sqrt(world.monument.size+0.01)
+				build_monument(world, mono.carrying)
 				mono.carrying = 'empty'
 
 			else
@@ -1056,6 +1118,16 @@ local function draw_corpse(world, corpse)
 	raylib.rlPopMatrix()
 end
 
+local function draw_monument(world)
+	for _, tile in ipairs(world.monument.tiles) do
+		raylib.draw_cube(
+			{tile.x, tile.y+tile.progress/2, tile.z},
+			1, tile.progress, 1,
+			world.colors[tile.material]
+		)
+	end
+end
+
 -- TODO: look into some optimizations for graphics
 -- TODO: culling? - how? - pass down whole camera struct?
 function M.draw(world, cx, cy)
@@ -1082,13 +1154,7 @@ function M.draw(world, cx, cy)
 		world.colors.grey
 	)
 
-	raylib.draw_cube(
-		{0, world.monument.size/2, 0},
-		world.monument.size,
-		world.monument.size,
-		world.monument.size,
-		world.colors.black
-	)
+	draw_monument(world)
 end
 
 function M.draw2d(world, width, height)
