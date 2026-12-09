@@ -3,11 +3,12 @@
 	-- better combat - make it look good
 	-- improve the election world state - not just monos standing around
 		-- make them discuss their opinion?
-	-- news
 	-- information on the screen
 		-- how to use it, what it does, whats happening - explain the cycle
 	-- some config options about the monument
 		-- width, height - architect preferences
+	-- more meaningful news - less "X has been hurt while mining"
+		-- i guess more variation
 
 -- TODO: better chunk generation
 	-- more materials
@@ -164,7 +165,6 @@ M.default_config = {
 	monument_space = vector(5, 5),
 	update_wait_time = 0.1,
 	election_time = 5,
-	building_time=20,
 	monument_growth_mult = 0.1,
 	selecting_resources = 10,
 	distance_to_target = 1,
@@ -175,6 +175,9 @@ M.default_config = {
 	happiness_limit = 0.5,
 	attack_cooldown = 1,
 	damage = 0.1,
+
+	news_offset = 100,
+	news_speed = 200,
 
 	graphics = {
 		draw_distance = 75,
@@ -215,6 +218,10 @@ local function replace_table(p, t)
 			end
 		end
 	end
+end
+
+local function new_news(world, text)
+	table.insert(world.news.queue, text)
 end
 
 function M.generate_world(config)
@@ -298,6 +305,12 @@ function M.generate_world(config)
 			rgb[4]
 		)
 	end
+
+	world.news = {
+		current = {},
+		queue = {}
+	}
+	new_news(world, "a new world is born")
 
 	return world
 end
@@ -411,6 +424,9 @@ local function find_resource(world, mono)
 end
 
 local function make_corpse(world, mono)
+	-- TODO: special for architect
+	new_news(world, mono.name..' has died')
+
 	local anglev
 	if mono == world.architect and world.state == 'dethroning' then
 		anglev = mono.position
@@ -540,6 +556,7 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				if math.random() < world.config.accident_chance then
+					new_news(world, mono.name..' has been hurt while mining')
 					mono.hp = mono.hp - world.config.accident_damage
 					be_sadder(mono, 0.6)
 				end
@@ -608,6 +625,7 @@ M.mono_ai = {
 	},
 	dethroning = {
 		active = function(world, mono)
+			-- TODO: when killing the architect?
 			if mono.happiness < world.config.happiness_limit then
 				if (mono.position - world.architect.position):magnitude() >= world.config.distance_to_target then
 					move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
@@ -619,8 +637,12 @@ M.mono_ai = {
 					mono.attack_timer = mono.attack_timer - world.config.update_wait_time
 				end
 				if mono.attack_timer <= 0 and (mono.position - world.architect.position):magnitude() < world.config.distance_to_target then
+					local before = world.architect.hp
 					world.architect.hp = world.architect.hp - world.config.damage
 					mono.attack_timer = world.config.attack_cooldown
+					if world.architect.hp <= 0 and before > 0 then
+						new_news(world, mono.name..' has killed the architect!')
+					end
 				end
 			else
 				mono.animation = 'standing'
@@ -665,7 +687,8 @@ M.world_ai = {
 				total_happiness = total_happiness + mono.happiness
 			end
 		end
-		if (total_happiness/(#world.monos-1)) < world.config.happiness_limit then
+		if #world.monos > 1 and (total_happiness/(#world.monos-1)) < world.config.happiness_limit then
+			new_news(world, 'the monos have had enough')
 			world.state = 'dethroning'
 		end
 	end,
@@ -676,6 +699,8 @@ M.world_ai = {
 				world.architect.carrying = 'empty'
 				world.state = 'building'
 				world.timer = nil
+
+				new_news(world, world.architect.name..' has been elected as the architect')
 
 				for _, mono in ipairs(world.monos) do
 					mono.happiness = 1
@@ -693,6 +718,7 @@ M.world_ai = {
 			end
 			if all_near then
 				world.timer = world.config.election_time
+				new_news(world, 'a new election has begun')
 			end
 		end
 	end,
@@ -724,6 +750,29 @@ local function clean_up_dead(world)
 	end
 end
 
+local function update_news(world)
+	local last = world.news.current[#world.news.current]
+	if (last == nil or last.position + world.config.news_offset + raylib.measure_text(last.text, 20) < raylib.get_screen_width())
+		and #world.news.queue > 0 then
+		table.insert(world.news.current, {
+			text = table.remove(world.news.queue, 1),
+			position = raylib.get_screen_width()
+		})
+	end
+
+	if #world.news.current > 0 then
+		local first = world.news.current[1]
+		if first.position < -raylib.measure_text(first.text, 20) then
+			table.remove(world.news.current, 1)
+		end
+	end
+
+	for _, news in ipairs(world.news.current) do
+		-- TODO: faster news based on amount to get through?
+		news.position = news.position - world.config.update_wait_time * world.config.news_speed
+	end
+end
+
 function M.update(world, dt)
 	world.time = world.time + dt
 	world.tick = world.tick + dt
@@ -741,6 +790,7 @@ function M.update(world, dt)
 		end
 
 		clean_up_dead(world)
+		update_news(world)
 	end
 end
 
@@ -1157,7 +1207,10 @@ function M.draw(world, cx, cy)
 	draw_monument(world)
 end
 
-function M.draw2d(world, width, height)
+function M.draw2d(world)
+	local width = raylib.get_screen_width()
+	local height = raylib.get_screen_height()
+
 	local total_happiness = 0
 	for _, mono in ipairs(world.monos) do
 		if mono ~= world.architect then
@@ -1170,7 +1223,8 @@ function M.draw2d(world, width, height)
 		..world.state..'\n'
 		..(world.timer and string.format('Time: %.3f', world.timer) or 'nil')..'\n'
 		..tostring(#world.monos)..'\n'
-		..(total_happiness/(#world.monos-1))
+		..(total_happiness/(#world.monos-1))..'\n'
+		..tostring(#world.news.current + #world.news.queue)
 
 	local line_count = 0
 	local widest = 0
@@ -1191,20 +1245,21 @@ function M.draw2d(world, width, height)
 		20, world.colors.black
 	)
 
-	-- TODO: news reel
-	raylib.draw_rectangle(
-		0, height-25,
-		width, 25,
-		world.colors.white
-	)
-	local s = 'monument to monos '
-	local sw = #s*14-4*14
-	raylib.draw_text(
-		string.rep(s, width/#s/7),
-		-sw - world.time*100%math.ceil(sw),
-		height-20,
-		20, world.colors.black
-	)
+	if world.news.current then
+		raylib.draw_rectangle(
+			0, height-25,
+			width, 25,
+			world.colors.white
+		)
+		for _, news in ipairs(world.news.current) do
+			raylib.draw_text(
+				news.text,
+				news.position,
+				height-20,
+				20, world.colors.black
+			)
+		end
+	end
 end
 
 return M

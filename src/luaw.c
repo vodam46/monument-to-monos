@@ -186,6 +186,24 @@ int lua_draw_text3d(lua_State* L) {
 	return 0;
 }
 
+int lua_measure_text(lua_State* L) {
+	int size = lua_tonumber(L, -1);
+	const char* text = lua_tostring(L, -2);
+	lua_pop(L, 2);
+
+	lua_pushinteger(L, MeasureText(text, size));
+	return 1;
+}
+
+int lua_get_screen_width(lua_State* L) {
+	lua_pushinteger(L, GetScreenWidth());
+	return 1;
+}
+int lua_get_screen_height(lua_State* L) {
+	lua_pushinteger(L, GetScreenHeight());
+	return 1;
+}
+
 void create_raylib_table(lua_State* L) {
 	lua_newtable(L);
 
@@ -231,6 +249,17 @@ void create_raylib_table(lua_State* L) {
 
 	lua_pushstring(L, "draw_rectangle");
 	lua_pushcfunction(L, lua_draw_rectangle);
+	lua_rawset(L, -3);
+
+	lua_pushstring(L, "measure_text");
+	lua_pushcfunction(L, lua_measure_text);
+	lua_rawset(L, -3);
+
+	lua_pushstring(L, "get_screen_width");
+	lua_pushcfunction(L, lua_get_screen_width);
+	lua_rawset(L, -3);
+	lua_pushstring(L, "get_screen_height");
+	lua_pushcfunction(L, lua_get_screen_height);
 	lua_rawset(L, -3);
 
 	lua_setglobal(L, "raylib");
