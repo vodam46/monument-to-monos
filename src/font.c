@@ -3,5 +3,5 @@
 Font font;
 
 void SetFont(char* filename) {
-	font = LoadFontEx(filename, 20, 0, 500);
+	font = LoadFontEx(filename, 40, 0, 500);
 }

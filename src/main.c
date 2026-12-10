@@ -44,7 +44,7 @@ int main(void) {
 
 	Camera camera = { 0 };
 	camera.position = (Vector3){ 0.0f, 10.0f, 0.0f };
-	camera.target = (Vector3){ 10.0f, 10.0f, 0.0f };
+	camera.target = (Vector3){ 1.0f, -1.0f, 0.0f };
 	camera.up = (Vector3){ 0.0f, 1.0f, 0.0f };
 	camera.fovy = 60.0f;
 	camera.projection = CAMERA_PERSPECTIVE;
@@ -74,7 +74,7 @@ int main(void) {
 
 		lua_getfield(L, -1, "update");
 		lua_pushnumber(L, dt
-				* (IsKeyDown(KEY_LEFT_CONTROL) ? 10 : 1)
+				* (IsKeyDown(KEY_LEFT_ALT) ? 10 : 1)
 				);
 		lua_pcall(L, 1, 0, 0);
 
@@ -129,7 +129,10 @@ int main(void) {
 		}
 
 		const char* str = TextFormat("FPS: %d", GetFPS());
-		DrawTextEx(font, str, (Vector2){GetScreenWidth()-TextLength(str)*14, 0}, 20, 0, BLACK);
+		DrawTextEx(font, str, (Vector2){
+				0,
+				GetScreenHeight()-50
+				}, 20, 0, BLACK);
 
 		EndDrawing();
 	}

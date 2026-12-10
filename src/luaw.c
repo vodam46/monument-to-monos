@@ -195,6 +195,15 @@ int lua_measure_text(lua_State* L) {
 	lua_pushinteger(L, MeasureText(text, size));
 	return 1;
 }
+int lua_measure_text_ex(lua_State* L) {
+	int size = lua_tonumber(L, -1);
+	const char* text = lua_tostring(L, -2);
+	lua_pop(L, 2);
+	Vector2 v = MeasureTextEx(font, text, size, 2);
+	lua_pushinteger(L, v.x);
+	lua_pushinteger(L, v.y);
+	return 2;
+}
 
 int lua_get_screen_width(lua_State* L) {
 	lua_pushinteger(L, GetScreenWidth());
@@ -254,6 +263,9 @@ void create_raylib_table(lua_State* L) {
 
 	lua_pushstring(L, "measure_text");
 	lua_pushcfunction(L, lua_measure_text);
+	lua_rawset(L, -3);
+	lua_pushstring(L, "measure_text_ex");
+	lua_pushcfunction(L, lua_measure_text_ex);
 	lua_rawset(L, -3);
 
 	lua_pushstring(L, "get_screen_width");

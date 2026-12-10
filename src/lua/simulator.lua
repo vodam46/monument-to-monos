@@ -34,17 +34,11 @@
 
 -- TODO: random skin colors
 
--- TODO: make the final chase faster
-
--- TODO: make the world state switching depend on something else than time
-
 -- TODO: more names
 
 -- TODO: make them clump up less
 
 -- TODO: corpse names?
-
--- TODO: proper distances for the monument - now that its not a cube the monument.size doesnt work
 
 --[[
 
@@ -159,15 +153,15 @@ M.default_config = {
 	selecting_resources = 10,
 	distance_to_target = 1,
 
-	accident_chance = 0.15,
+	accident_chance = 0.3,
 	accident_damage = 1/3 + 1/1000,
 
 	happiness_limit = 0.5,
 	attack_cooldown = 1,
 	damage = 0.1,
 
-	news_offset = 100,
-	news_speed = 200,
+	news_offset = 200,
+	news_speed = 150,
 
 	graphics = {
 		draw_distance = 75,
@@ -181,6 +175,8 @@ M.default_config = {
 			white = {255, 255, 255, 255},
 			black = {0, 0, 0, 255},
 			grey = {200, 200, 200, 255},
+
+			clearwhite = {255, 255, 255, 128},
 
 			yellow = {255, 238, 0, 255}
 		}
@@ -228,8 +224,6 @@ function M.generate_world(config)
 	world.config = copy_table(M.default_config)
 	replace_table(config, world.config)
 
-	world.seed = math.random(-2^16, 2^16)	-- TODO: where is this even used?
-
 	world.state = 'election'
 	world.architect = nil
 
@@ -254,7 +248,7 @@ function M.generate_world(config)
 			animation = 'standing',
 			can_break=true, -- if the mono can take a break now
 			name=names[math.random(#names)],
-			happiness = 1,	-- TODO: a random value?
+			happiness = 1,
 			preferences = {},
 			hp=1,
 			attack_timer = nil,
@@ -517,7 +511,7 @@ local function walk_by_corpse(world, mono)
 	for _, corpse in ipairs(world.corpses) do
 		if (corpse.position - pos):magnitude() < 2 then
 			be_sadder(mono, 0.8)
-			maybe_news(world, mono.name.." has stepped in someone's blood", 0.8)
+			maybe_news(world, mono.name.." has stepped in someone's blood", 0.5)
 			mono.seen_corpse = true
 			return
 		end
@@ -569,7 +563,7 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				if math.random() < world.config.accident_chance then
-					maybe_news(world, mono.name..' has been hurt while mining', 0.8)
+					maybe_news(world, mono.name..' has been hurt while mining', 0.5)
 					mono.hp = mono.hp - world.config.accident_damage
 					be_sadder(mono, 0.6)
 				end
@@ -795,8 +789,7 @@ local function update_news(world)
 	end
 
 	for _, news in ipairs(world.news.current) do
-		-- TODO: faster news based on amount to get through?
-		news.position = news.position - world.config.update_wait_time * world.config.news_speed
+		news.position = news.position - world.config.update_wait_time * world.config.news_speed * math.sqrt(#world.news.queue+1)
 	end
 end
 
@@ -1213,37 +1206,40 @@ local function is_visible(alpha, lower, upper)
 end
 
 function M.draw(world, camera)
-	local cx, cy = camera.x, camera.y
 	world.camera = camera
 
+	local fov = math.pi/2
 	local angle = (vector(camera.dx, camera.dy) - vector(camera.x, camera.y)):angle()%(2*math.pi)
-	local lower =  (angle-math.pi/2)%(2*math.pi)
-	local higher = (angle+math.pi/2)%(2*math.pi)
+	local lower =  (angle-fov)%(2*math.pi)
+	local higher = (angle+fov)%(2*math.pi)
 
 	local cam = vector(camera.x, camera.y)
 
-	for x=math.floor(cx)-world.config.graphics.draw_distance,
-		math.ceil(cx)+world.config.graphics.draw_distance do
-		for y=math.floor(cy)-world.config.graphics.draw_distance,
-			math.ceil(cy)+world.config.graphics.draw_distance do
+	local forward = 5*(vector(camera.dx, camera.dy) - vector(camera.x, camera.y)):normalized()
 
-			if is_visible(
-				(vector(x, y) - cam):angle() % (2*math.pi),
-				lower, higher
-			) then
+	-- TODO: optimize - instead of skipping, instead only iterate through ones we know we have to draw
+	for x=math.floor(camera.x)-world.config.graphics.draw_distance,
+		math.ceil(camera.x)+world.config.graphics.draw_distance do
+		for y=math.floor(camera.y)-world.config.graphics.draw_distance,
+			math.ceil(camera.y)+world.config.graphics.draw_distance do
+
+			if is_visible((forward + vector(x, y) - cam):angle() % (2*math.pi), lower, higher) then
 				draw_chunk(world, x, y)
 			end
 		end
 	end
 
 	for _, mono in ipairs(world.monos) do
-		draw_mono(world, mono)
+		if is_visible((forward + mono.position - cam):angle() % (2*math.pi), lower, higher) then
+			draw_mono(world, mono)
+		end
 	end
 
 	for _, corpse in ipairs(world.corpses) do
-		draw_corpse(world, corpse)
+		if is_visible((forward + corpse.position - cam):angle() % (2*math.pi), lower, higher) then
+			draw_corpse(world, corpse)
+		end
 	end
-
 
 	raylib.draw_cube(
 		{0, 0, 0},
@@ -1258,45 +1254,65 @@ function M.draw2d(world)
 	local width = raylib.get_screen_width()
 	local height = raylib.get_screen_height()
 
-	local total_happiness = 0
-	for _, mono in ipairs(world.monos) do
-		if mono ~= world.architect then
-			total_happiness = total_happiness + mono.happiness
-		end
-	end
 
-	local info =
-		string.format('X: %d Y: %d', world.camera.x, world.camera.y) ..'\n'
-		..world.state..'\n'
-		..(world.timer and string.format('Time: %.3f', world.timer) or 'nil')..'\n'
-		..tostring(#world.monos)..'\n'
-		..(total_happiness/(#world.monos-1))..'\n'
-		..tostring(#world.news.current)..' '..tostring(#world.news.queue)
+	--[[
+I met a traveller from an antique land
+Who said: Two vast and trunkless legs of stone
+Stand in the desert. Near them, on the sand,
+Half sunk, a shattered visage lies, whose frown,
+And wrinkled lip, and sneer of cold command,
+Tell that its sculptor well those passions read
+Which yet survive, stamped on these lifeless things,
+The hand that mocked them and the heart that fed:
+And on the pedestal these words appear:
+"My name is Ozymandias, king of kings:
+Look on my works, ye Mighty, and despair!"
+Nothing beside remains. Round the decay
+Of that colossal wreck, boundless and bare
+The lone and level sands stretch far away.
+	--]]
 
-	local line_count = 0
-	local widest = 0
-	for line in info:gmatch('[^\n\r]+') do
-		line_count = line_count+1
-		widest = math.max(widest, #line*13)
-	end
+	local story = [[
+The Monos want to build a monument to their greatness
+But they do not know how
+So they vote for an architect
+And build according to their instructions
 
-	raylib.draw_rectangle(
-		0, 0,
-		widest, line_count*20+5,
-		world.colors.white
-	)
-	raylib.draw_text(
-		info,
-		0,
-		0,
-		20, world.colors.black
-	)
+But not everyone agrees
+And soon the Monos get angry
+And kill the architect
+And then they vote again]]
+	local dims_story = vector(raylib.measure_text_ex(story, 20)) + vector(10, 10)
+	raylib.draw_rectangle(0, 0, dims_story.x+10, dims_story.y+50, world.colors.clearwhite)
+	raylib.draw_text("Monument to Monos", 5, 5, 40, world.colors.black)
+	raylib.draw_text(story, 5, 45, 20, world.colors.black)
 
-	if world.news.current then
+	-- TODO: explanation of the cycle?
+	local information = [[
+WASD - standard
+Shift - down
+Space - up
+Mouse - look around
+
+]]..string.format('Monos remaining %d/%d\n'
+				..'Current state: %s'
+				..(world.architect and ('\nCurrent architect: '..world.architect.name..'') or ''),
+				#world.monos, world.config.population,
+				world.state)
+	local dims_controls = vector(raylib.measure_text_ex(information, 20)) + vector(10,10)
+	raylib.draw_rectangle(width-dims_controls.x, 0, dims_controls.x, dims_controls.y, world.colors.clearwhite)
+	raylib.draw_text(information, width-dims_controls.x+5, 5, 20, world.colors.black)
+
+	if #world.news.current ~= 0 then
 		raylib.draw_rectangle(
 			0, height-25,
 			width, 25,
 			world.colors.white
+		)
+		raylib.draw_rectangle(
+			0, height-30,
+			width, 5,
+			world.colors.red
 		)
 		for _, news in ipairs(world.news.current) do
 			raylib.draw_text(
@@ -1307,6 +1323,10 @@ function M.draw2d(world)
 			)
 		end
 	end
+
+	local s = string.format('%f / %d - %d', world.time, #world.news.current, #world.news.queue)
+	local v = vector(raylib.measure_text_ex(s, 20))
+	raylib.draw_text(s, width-v.x-5, height-55, 20, world.colors.black)
 end
 
 return M
