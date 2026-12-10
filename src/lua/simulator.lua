@@ -1,15 +1,13 @@
 -- TODO: priorities
-	-- random timers for laziness, mining, building - not all 2
-		-- based on happiness
 	-- better combat - make it look good
 	-- improve the election world state - not just monos standing around
 		-- make them discuss their opinion?
-	-- information on the screen
-		-- how to use it, what it does, whats happening - explain the cycle
 	-- some config options about the monument
 		-- width, height - architect preferences
 	-- more meaningful news - less "X has been hurt while mining"
 		-- i guess more variation
+	-- news importance
+	-- larger news
 
 -- TODO: better chunk generation
 	-- more materials
@@ -534,8 +532,10 @@ M.mono_ai = {
 			if (mono.carrying == 'empty' and mono.target and M.get_chunk(world, mono.target).material == 'empty')
 				or (mono.target == nil and mono.carrying == 'empty' and mono.can_break == true) then
 				-- find material and be lazy
-				mono.animation = 'lazy'
-				mono.timer = 2
+				if math.random() + 0.5 > mono.happiness then
+					mono.animation = 'lazy'
+					mono.timer = 1+math.random()*2
+				end
 				mono.can_break = false
 				mono.target = find_resource(world, mono)
 				mono.seen_corpse = false
@@ -548,8 +548,10 @@ M.mono_ai = {
 
 			elseif mono.can_break and mono.target and target_dist < world.config.distance_to_target and mono.carrying == 'empty' then
 				-- be lazy
-				mono.animation = 'lazy'
-				mono.timer = 2
+				if math.random() > mono.happiness then
+					mono.animation = 'lazy'
+					mono.timer = 1+math.random()*2
+				end
 				mono.can_break = false
 
 			elseif mono.can_break == false and mono.target and target_dist < world.config.distance_to_target then
@@ -576,8 +578,10 @@ M.mono_ai = {
 					end
 
 					-- be lazy
-					mono.animation = 'lazy'
-					mono.timer = 2
+					if math.random() > mono.happiness then
+						mono.animation = 'lazy'
+						mono.timer = 1+math.random()*2
+					end
 					mono.can_break = false
 					mono.target = nil
 				end
@@ -591,8 +595,10 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.position:magnitude() < world.monument.size + world.config.distance_to_target and mono.target == nil and mono.carrying ~= 'empty' then
 				-- be lazy
-				mono.animation = 'lazy'
-				mono.timer = 2
+				if math.random() > mono.happiness then
+					mono.animation = 'lazy'
+					mono.timer = 1+math.random()*2
+				end
 				mono.can_break = false
 
 			elseif mono.position:magnitude() < world.monument.size + world.config.distance_to_target and mono.target == nil and mono.carrying ~= 'empty' then
@@ -773,7 +779,7 @@ end
 
 local function update_news(world)
 	local last = world.news.current[#world.news.current]
-	if (last == nil or last.position + world.config.news_offset + raylib.measure_text(last.text, 20) < raylib.get_screen_width())
+	if (last == nil or (last.position + world.config.news_offset + vector(raylib.measure_text_ex(last.text, 40)).x) < raylib.get_screen_width())
 		and #world.news.queue > 0 then
 		table.insert(world.news.current, {
 			text = table.remove(world.news.queue, 1),
@@ -1208,42 +1214,49 @@ end
 function M.draw(world, camera)
 	world.camera = camera
 
-	local fov = math.pi/2
+	local fov = math.pi/3
 	local angle = (vector(camera.dx, camera.dy) - vector(camera.x, camera.y)):angle()%(2*math.pi)
 	local lower =  (angle-fov)%(2*math.pi)
 	local higher = (angle+fov)%(2*math.pi)
 
 	local cam = vector(camera.x, camera.y)
 
-	local forward = 5*(vector(camera.dx, camera.dy) - vector(camera.x, camera.y)):normalized()
+	local back = 5*(vector(camera.dx, camera.dy) - cam):normalized() - cam
 
 	-- TODO: optimize - instead of skipping, instead only iterate through ones we know we have to draw
-	for x=math.floor(camera.x)-world.config.graphics.draw_distance,
-		math.ceil(camera.x)+world.config.graphics.draw_distance do
-		for y=math.floor(camera.y)-world.config.graphics.draw_distance,
-			math.ceil(camera.y)+world.config.graphics.draw_distance do
-
-			if is_visible((forward + vector(x, y) - cam):angle() % (2*math.pi), lower, higher) then
+	local count = 0
+	local drawn = 0
+	local cx, cy= math.floor(camera.x), math.floor(camera.y)
+	for xo = -world.config.graphics.draw_distance, world.config.graphics.draw_distance do
+		local y_min = math.floor(math.sqrt(world.config.graphics.draw_distance^2 - xo^2))
+		local y_max = math.floor(math.sqrt(world.config.graphics.draw_distance^2 - xo^2))
+		for yo = -y_min, y_max do
+			local x = cx + xo
+			local y = cy + yo
+			count = count + 1
+			if is_visible((back + vector(x, y)):angle() % (2*math.pi), lower, higher) then
+				drawn = drawn + 1
 				draw_chunk(world, x, y)
 			end
 		end
 	end
+	print(drawn, count)
 
 	for _, mono in ipairs(world.monos) do
-		if is_visible((forward + mono.position - cam):angle() % (2*math.pi), lower, higher) then
+		if is_visible((back + mono.position):angle() % (2*math.pi), lower, higher) then
 			draw_mono(world, mono)
 		end
 	end
 
 	for _, corpse in ipairs(world.corpses) do
-		if is_visible((forward + corpse.position - cam):angle() % (2*math.pi), lower, higher) then
+		if is_visible((back + corpse.position):angle() % (2*math.pi), lower, higher) then
 			draw_corpse(world, corpse)
 		end
 	end
 
 	raylib.draw_cube(
 		{0, 0, 0},
-		2, 0.01, 2,
+		2, 0.1, 2,
 		world.colors.grey
 	)
 
@@ -1305,12 +1318,12 @@ Mouse - look around
 
 	if #world.news.current ~= 0 then
 		raylib.draw_rectangle(
-			0, height-25,
-			width, 25,
+			0, height-45,
+			width, 45,
 			world.colors.white
 		)
 		raylib.draw_rectangle(
-			0, height-30,
+			0, height-50,
 			width, 5,
 			world.colors.red
 		)
@@ -1318,15 +1331,15 @@ Mouse - look around
 			raylib.draw_text(
 				news.text,
 				news.position,
-				height-20,
-				20, world.colors.black
+				height-40,
+				40, world.colors.black
 			)
 		end
 	end
 
-	local s = string.format('%f / %d - %d', world.time, #world.news.current, #world.news.queue)
+	local s = string.format('%.3f / %d - %d', world.time, #world.news.current, #world.news.queue)
 	local v = vector(raylib.measure_text_ex(s, 20))
-	raylib.draw_text(s, width-v.x-5, height-55, 20, world.colors.black)
+	raylib.draw_text(s, width-v.x-5, height-75, 20, world.colors.black)
 end
 
 return M

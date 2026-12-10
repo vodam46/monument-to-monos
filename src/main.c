@@ -64,7 +64,7 @@ int main(void) {
                 dt*((IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))*speed - (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))*speed),
                 dt*((IsKeyDown(KEY_SPACE)*speed) - ((IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)))*speed),
             },
-            (Vector3){dt*GetMouseDelta().x*speed, dt*GetMouseDelta().y*speed, 0.0f}, 0.0f);
+            (Vector3){GetMouseDelta().x*0.1f, GetMouseDelta().y*0.1f, 0.0f}, 0.0f);
 		if (camera.position.y < 0.1f) camera.position.y = 0.1f;
 
 		if (IsKeyPressed(KEY_R) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) {
@@ -131,11 +131,14 @@ int main(void) {
 		const char* str = TextFormat("FPS: %d", GetFPS());
 		DrawTextEx(font, str, (Vector2){
 				0,
-				GetScreenHeight()-50
+				GetScreenHeight()-70
 				}, 20, 0, BLACK);
 
 		EndDrawing();
 	}
+
+	lua_getfield(L, -1, "stop");
+	lua_pcall(L, 0, 0, 0);
 
 	CloseWindow();
 
