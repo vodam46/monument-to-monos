@@ -42,26 +42,39 @@ int main(void) {
 
 	// Shader alphaDiscard = LoadShader(NULL, TextFormat("resources/shaders/glsl%i/alpha_discard.fs", GLSL_VERSION));
 
-	// camera setup
-	int cameraMode = CAMERA_FREE;
-
 	Camera camera = { 0 };
-	camera.position = (Vector3){ 0.0f, 2.0f, 0.0f };
-	camera.target = (Vector3){ 10.0f, 2.0f, 0.0f };
-	camera.up = (Vector3){ 0.0f, 10.0f, 0.0f };
+	camera.position = (Vector3){ 0.0f, 10.0f, 0.0f };
+	camera.target = (Vector3){ 10.0f, 10.0f, 0.0f };
+	camera.up = (Vector3){ 0.0f, 1.0f, 0.0f };
 	camera.fovy = 60.0f;
 	camera.projection = CAMERA_PERSPECTIVE;
 
 	DisableCursor();
 
+	float speed = 5.0f;
+
 	// SetTargetFPS(60);
 	while (!WindowShouldClose()) {
+
 		float dt = GetFrameTime();
+
+        UpdateCameraPro(&camera,
+            (Vector3){
+                dt*((IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))*speed - (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))*speed),
+                dt*((IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))*speed - (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))*speed),
+                dt*((IsKeyDown(KEY_SPACE)*speed) - ((IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)))*speed),
+            },
+            (Vector3){dt*GetMouseDelta().x*speed, dt*GetMouseDelta().y*speed, 0.0f}, 0.0f);
+		if (camera.position.y < 0.1f) camera.position.y = 0.1f;
+
+		if (IsKeyPressed(KEY_R) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) {
+			lua_getfield(L, -1, "restart");
+			lua_pcall(L, 0, 0, 0);
+		}
+
 		lua_getfield(L, -1, "update");
 		lua_pushnumber(L, dt);
 		lua_pcall(L, 1, 0, 0);
-
-		UpdateCamera(&camera, cameraMode);
 
 		BeginDrawing();
 		ClearBackground(BLUE);
@@ -106,9 +119,7 @@ int main(void) {
 		EndMode3D();
 
 		lua_getfield(L, -1, "draw2d");
-		lua_pushnumber(L, GetScreenWidth());
-		lua_pushnumber(L, GetScreenHeight());
-		lua_pcall(L, 2, 0, 0);
+		lua_pcall(L, 0, 0, 0);
 
 		if (lua_gettop(L) != 1) {
 			dumpstack(L);
