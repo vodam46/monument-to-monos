@@ -73,7 +73,9 @@ int main(void) {
 		}
 
 		lua_getfield(L, -1, "update");
-		lua_pushnumber(L, dt);
+		lua_pushnumber(L, dt
+				* (IsKeyDown(KEY_LEFT_CONTROL) ? 10 : 1)
+				);
 		lua_pcall(L, 1, 0, 0);
 
 		BeginDrawing();

@@ -1,5 +1,6 @@
 -- TODO: priorities
 	-- random timers for laziness, mining, building - not all 2
+		-- based on happiness
 	-- better combat - make it look good
 	-- improve the election world state - not just monos standing around
 		-- make them discuss their opinion?
@@ -12,8 +13,7 @@
 
 -- TODO: better chunk generation
 	-- more materials
-		-- !!! make the wood look like wood
-			-- make it little sticks
+		-- make it little sticks?
 		-- bricks
 
 -- TODO: better voting
@@ -28,18 +28,11 @@
 
 -- TODO: preferences of the architect - tall, wide, spires, colors
 
--- TODO: restarting the loop
-
 -- TODO: guide on how to use it
 
 -- TODO: architect speeches
 
--- TODO: check that theres no memory leak - especially in the C wrapper
-
 -- TODO: random skin colors
-
--- TODO: better camera controls - first person, but with flying?
-		-- rotating camera round center mode - flip between the two
 
 -- TODO: make the final chase faster
 
@@ -221,6 +214,12 @@ local function new_news(world, text)
 	table.insert(world.news.queue, text)
 end
 
+local function maybe_news(world, text, chance)
+	if math.random() <= chance then
+		new_news(world, text)
+	end
+end
+
 function M.generate_world(config)
 	if type(config) ~= 'table' then config = {} end
 
@@ -258,7 +257,8 @@ function M.generate_world(config)
 			happiness = 1,	-- TODO: a random value?
 			preferences = {},
 			hp=1,
-			attack_timer = nil
+			attack_timer = nil,
+			seen_corpse = false,
 		}
 
 		for _, material in ipairs(world.config.materials) do
@@ -456,6 +456,7 @@ local function split_string(s, sep)
 end
 
 local function build_monument(world, material)
+	-- TODO: rewrite to not be so weird
 	local available = {}
 	for _, tile in ipairs(world.monument.tiles) do
 		if tile.progress < 1 and tile.material == material then
@@ -510,6 +511,19 @@ local function build_monument(world, material)
 	world.monument.size = math.max(math.sqrt(x^2 + z^2), world.monument.size)
 end
 
+local function walk_by_corpse(world, mono)
+	if mono.seen_corpse then return end
+	local pos = mono.position
+	for _, corpse in ipairs(world.corpses) do
+		if (corpse.position - pos):magnitude() < 2 then
+			be_sadder(mono, 0.8)
+			maybe_news(world, mono.name.." has stepped in someone's blood", 0.8)
+			mono.seen_corpse = true
+			return
+		end
+	end
+end
+
 M.mono_ai = {
 	building = {
 		-- TODO: rewrite using mono.state
@@ -530,9 +544,11 @@ M.mono_ai = {
 				mono.timer = 2
 				mono.can_break = false
 				mono.target = find_resource(world, mono)
+				mono.seen_corpse = false
 
 			elseif mono.target and target_dist >= world.config.distance_to_target and mono.carrying == 'empty' then
 				-- go to target
+				walk_by_corpse(world, mono)
 				move_towards(mono, mono.target, world.config.update_wait_time)
 				mono.can_break = true
 
@@ -553,7 +569,7 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				if math.random() < world.config.accident_chance then
-					new_news(world, mono.name..' has been hurt while mining')
+					maybe_news(world, mono.name..' has been hurt while mining', 0.8)
 					mono.hp = mono.hp - world.config.accident_damage
 					be_sadder(mono, 0.6)
 				end
@@ -575,6 +591,7 @@ M.mono_ai = {
 
 			elseif mono.target == nil and mono.position:magnitude() >= world.monument.size + world.config.distance_to_target and mono.carrying ~= 'empty' then
 				-- go back
+				walk_by_corpse(world, mono)
 				move_towards(mono, vector(0, 0), world.config.update_wait_time)
 				mono.can_break = true
 
@@ -629,7 +646,7 @@ M.mono_ai = {
 				end
 
 				if mono.attack_timer <= 0 and (mono.position - world.architect.position):magnitude() >= world.config.distance_to_target then
-					move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
+					move_towards(mono, world.architect.position, 1.5*world.config.update_wait_time)
 				end
 				if mono.attack_timer > 0 then
 					mono.attack_timer = mono.attack_timer - world.config.update_wait_time
@@ -688,6 +705,18 @@ M.world_ai = {
 		if #world.monos > 1 and (total_happiness/(#world.monos-1)) < world.config.happiness_limit then
 			new_news(world, 'the monos have had enough')
 			world.state = 'dethroning'
+		end
+
+		if #world.monos == 1 then
+			if world.timer then
+				world.timer = world.timer - world.config.update_wait_time
+				if world.timer < 0 then
+					new_news(world, "there's noone now (press CTRL-R to restart)")
+					world.timer = nil
+				end
+			else
+				world.timer = 30
+			end
 		end
 	end,
 	election = function(world)
@@ -1242,7 +1271,7 @@ function M.draw2d(world)
 		..(world.timer and string.format('Time: %.3f', world.timer) or 'nil')..'\n'
 		..tostring(#world.monos)..'\n'
 		..(total_happiness/(#world.monos-1))..'\n'
-		..tostring(#world.news.current + #world.news.queue)
+		..tostring(#world.news.current)..' '..tostring(#world.news.queue)
 
 	local line_count = 0
 	local widest = 0
