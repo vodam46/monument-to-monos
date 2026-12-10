@@ -18,8 +18,8 @@ function M.update(dt)
 	sim.update(world, dt)
 end
 
-function M.draw(x, y)
-	sim.draw(world, x, y)
+function M.draw(camera)
+	sim.draw(world, camera)
 end
 
 function M.draw2d(width, height)

@@ -51,6 +51,10 @@ Drahoslav
 Řehoř
 Arnošt
 Dášenka
+Tereza
+Paul
+Petr
+Pavel
 
 ]]
 

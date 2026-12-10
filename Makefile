@@ -3,7 +3,7 @@
 CC=clang
 NAME=monument-to-monos
 OUT=bin/$(NAME)
-CFLAGS += -O0 -Wall -std=c99 -Wno-missing-braces -g
+CFLAGS += -O3 -Wall -std=c99 -Wno-missing-braces -g
 CLIBS = -lm -lraylib
 LUAJIT=`pkg-config --cflags --libs luajit`
 

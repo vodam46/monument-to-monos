@@ -153,20 +153,20 @@ M.default_config = {
 	materials = {
 		{name='empty', colors = {0, 0, 0, 0},         chance = 75, like=false},
 		{name='stone', colors = {136, 140, 141, 255}, chance = 1,  like=true },
-		{name='wood',  colors = {218, 109, 66, 255},  chance = 2,  like=true },
+		{name='wood',  colors = {255, 165, 79, 255},  chance = 2,  like=true },
 		-- TODO: more materials - dirt, uranium, typical monument materials (marble, bronze, metal, glass)
 		-- TODO: generalize the rendering of it? - how
 	},
 
 	resource_amount = 10,
-	monument_space = vector(5, 5),
+	monument_space = vector(10, 10),
 	update_wait_time = 0.1,
 	election_time = 5,
 	monument_growth_mult = 0.1,
 	selecting_resources = 10,
 	distance_to_target = 1,
 
-	accident_chance = 0.1,
+	accident_chance = 0.15,
 	accident_damage = 1/3 + 1/1000,
 
 	happiness_limit = 0.5,
@@ -258,7 +258,7 @@ function M.generate_world(config)
 			happiness = 1,	-- TODO: a random value?
 			preferences = {},
 			hp=1,
-			attack_timer
+			attack_timer = nil
 		}
 
 		for _, material in ipairs(world.config.materials) do
@@ -624,11 +624,12 @@ M.mono_ai = {
 		active = function(world, mono)
 			-- TODO: when killing the architect?
 			if mono.happiness < world.config.happiness_limit then
-				if (mono.position - world.architect.position):magnitude() >= world.config.distance_to_target then
-					move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
-				end
 				if mono.attack_timer == nil then
 					mono.attack_timer = world.config.attack_cooldown
+				end
+
+				if mono.attack_timer <= 0 and (mono.position - world.architect.position):magnitude() >= world.config.distance_to_target then
+					move_towards(mono, world.architect.position, 2*world.config.update_wait_time)
 				end
 				if mono.attack_timer > 0 then
 					mono.attack_timer = mono.attack_timer - world.config.update_wait_time
@@ -841,7 +842,9 @@ local function draw_mono(world, mono)
 	local mono_timer = world.time + mono.id*100
 
 	local anglev
-	if mono.animation == 'mining' then
+	if world.state == 'election' then
+		anglev = -mono.position
+	elseif mono.animation == 'mining' then
 		anglev = vector(1,0):rotate(-5*mono_timer)
 	elseif world.state ~= 'dethroning' then
 		anglev = (mono.target or vector(0, 0)) - mono.position
@@ -1175,14 +1178,32 @@ local function draw_monument(world)
 	end
 end
 
--- TODO: look into some optimizations for graphics
--- TODO: culling? - how? - pass down whole camera struct?
-function M.draw(world, cx, cy)
-	world.camera = vector(cx, cy)
 
-	for x=math.floor(cx)-world.config.graphics.draw_distance, math.ceil(cx)+world.config.graphics.draw_distance do
-		for y=math.floor(cy)-world.config.graphics.draw_distance, math.ceil(cy)+world.config.graphics.draw_distance do
-			draw_chunk(world, x, y)
+local function is_visible(alpha, lower, upper)
+    return (alpha - lower) % (2*math.pi) <= (upper - lower) % (2*math.pi)
+end
+
+function M.draw(world, camera)
+	local cx, cy = camera.x, camera.y
+	world.camera = camera
+
+	local angle = (vector(camera.dx, camera.dy) - vector(camera.x, camera.y)):angle()%(2*math.pi)
+	local lower =  (angle-math.pi/2)%(2*math.pi)
+	local higher = (angle+math.pi/2)%(2*math.pi)
+
+	local cam = vector(camera.x, camera.y)
+
+	for x=math.floor(cx)-world.config.graphics.draw_distance,
+		math.ceil(cx)+world.config.graphics.draw_distance do
+		for y=math.floor(cy)-world.config.graphics.draw_distance,
+			math.ceil(cy)+world.config.graphics.draw_distance do
+
+			if is_visible(
+				(vector(x, y) - cam):angle() % (2*math.pi),
+				lower, higher
+			) then
+				draw_chunk(world, x, y)
+			end
 		end
 	end
 

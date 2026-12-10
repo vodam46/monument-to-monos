@@ -76,9 +76,25 @@ int main(void) {
 		DrawCube((Vector3){camera.position.x, -0.05f, camera.position.z}, 1024.0f, 0.1f, 1024.0f, GREEN);
 
 		lua_getfield(L, -1, "draw");
+
+		lua_newtable(L);
+
+		lua_pushstring(L, "x");
 		lua_pushnumber(L, camera.position.x);
+		lua_rawset(L, -3);
+
+		lua_pushstring(L, "y");
 		lua_pushnumber(L, camera.position.z);
-		lua_pcall(L, 2, 0, 0);
+		lua_rawset(L, -3);
+
+		lua_pushstring(L, "dx");
+		lua_pushnumber(L, camera.target.x);
+		lua_rawset(L, -3);
+
+		lua_pushstring(L, "dy");
+		lua_pushnumber(L, camera.target.z);
+		lua_rawset(L, -3);
+		lua_pcall(L, 1, 0, 0);
 
 		if (lua_gettop(L) != 1) {
 			dumpstack(L);
