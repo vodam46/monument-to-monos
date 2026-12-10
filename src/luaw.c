@@ -11,6 +11,7 @@
 
 #include "luaw.h"
 #include "noise.h"
+#include "font.h"
 
 #include "draw_text.h"
 
@@ -141,7 +142,7 @@ int lua_draw_text(lua_State* L) {
 	float h = lua_tonumber(L, -2);
 	Color* c = lua_touserdata(L, -1);
 	lua_pop(L, 5);
-	DrawText(str, x, y, h, *c);
+	DrawTextEx(font, str, (Vector2){x, y}, h, 2, *c);
 	return 0;
 }
 
@@ -182,7 +183,7 @@ int lua_draw_text3d(lua_State* L) {
 	char* str = (char*)lua_tostring(L, -1);
 	lua_pop(L, 1);
 
-	DrawText3D(GetFontDefault(), str, position, fontSize, 0.05, -0.1, true, *c);
+	DrawText3D(font, str, position, fontSize, 0.05, -0.1, true, *c);
 	return 0;
 }
 

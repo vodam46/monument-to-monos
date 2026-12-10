@@ -16,7 +16,6 @@
 			-- make it little sticks
 		-- bricks
 
--- TODO: monos have preferences
 -- TODO: better voting
 
 -- TODO: activities for the monos to do when theyre being lazy
@@ -30,8 +29,6 @@
 -- TODO: preferences of the architect - tall, wide, spires, colors
 
 -- TODO: restarting the loop
--- TODO: unhappiness
--- TODO: make the monument actually look good! not just a black cube in space
 
 -- TODO: guide on how to use it
 

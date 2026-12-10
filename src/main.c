@@ -1,3 +1,4 @@
+
 #include "raylib.h"
 #include "rcamera.h"
 #include "rlgl.h"
@@ -7,6 +8,7 @@
 #include <lauxlib.h>
 #include <luajit.h>
 
+#include "font.h"
 #include "luaw.h"
 
 
@@ -35,6 +37,8 @@ int main(void) {
 
 	InitWindow(screenWidth, screenHeight, "monument to monos");
 	ToggleFullscreen();
+
+	SetFont("../assets/font.ttf");
 
 	// Shader alphaDiscard = LoadShader(NULL, TextFormat("resources/shaders/glsl%i/alpha_discard.fs", GLSL_VERSION));
 
@@ -96,7 +100,7 @@ int main(void) {
 		}
 
 		const char* str = TextFormat("FPS: %d", GetFPS());
-		DrawText(str, GetScreenWidth()-TextLength(str)*14, 0, 20, BLACK);
+		DrawTextEx(font, str, (Vector2){GetScreenWidth()-TextLength(str)*14, 0}, 20, 0, BLACK);
 
 		EndDrawing();
 	}

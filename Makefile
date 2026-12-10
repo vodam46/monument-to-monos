@@ -8,7 +8,7 @@ CLIBS = -lm -lraylib
 LUAJIT=`pkg-config --cflags --libs luajit`
 
 
-sources=main.c luaw.c noise.c draw_text.c
+sources=main.c luaw.c noise.c draw_text.c font.c
 lua_files=$(wildcard src/lua/*.lua)
 
 default: $(OUT)
