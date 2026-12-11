@@ -7,7 +7,6 @@
 	-- more meaningful news - less "X has been hurt while mining"
 		-- i guess more variation
 	-- news importance
-	-- larger news
 
 -- TODO: better chunk generation
 	-- more materials
@@ -176,8 +175,14 @@ M.default_config = {
 
 			clearwhite = {255, 255, 255, 128},
 
-			yellow = {255, 238, 0, 255}
-		}
+			yellow = {255, 238, 0, 255},
+
+			cup = {237,232,208, 255},
+			coffee = {111,78,55, 255},
+			starbucks = {0, 98, 65, 255},
+			straw = {255, 0, 0, 128},
+		},
+		lazy_animations = {'sitting', 'standing', 'drinking'}
 	}
 }
 
@@ -509,11 +514,20 @@ local function walk_by_corpse(world, mono)
 	for _, corpse in ipairs(world.corpses) do
 		if (corpse.position - pos):magnitude() < 2 then
 			be_sadder(mono, 0.8)
-			maybe_news(world, mono.name.." has stepped in someone's blood", 0.5)
+			maybe_news(world, mono.name.." stepped in someone's blood", 0.5)
 			mono.seen_corpse = true
 			return
 		end
 	end
+end
+
+local function be_lazy(world, mono, chance)
+	if math.random() > chance then
+		local anims = world.config.graphics.lazy_animations
+		mono.animation = anims[math.random(#anims)]
+		mono.timer = 1+math.random()*2
+	end
+	mono.can_break = false
 end
 
 M.mono_ai = {
@@ -532,11 +546,7 @@ M.mono_ai = {
 			if (mono.carrying == 'empty' and mono.target and M.get_chunk(world, mono.target).material == 'empty')
 				or (mono.target == nil and mono.carrying == 'empty' and mono.can_break == true) then
 				-- find material and be lazy
-				if math.random() + 0.5 > mono.happiness then
-					mono.animation = 'lazy'
-					mono.timer = 1+math.random()*2
-				end
-				mono.can_break = false
+				be_lazy(world, mono, mono.happiness-0.5)
 				mono.target = find_resource(world, mono)
 				mono.seen_corpse = false
 
@@ -548,11 +558,7 @@ M.mono_ai = {
 
 			elseif mono.can_break and mono.target and target_dist < world.config.distance_to_target and mono.carrying == 'empty' then
 				-- be lazy
-				if math.random() > mono.happiness then
-					mono.animation = 'lazy'
-					mono.timer = 1+math.random()*2
-				end
-				mono.can_break = false
+				be_lazy(world, mono, mono.happiness)
 
 			elseif mono.can_break == false and mono.target and target_dist < world.config.distance_to_target then
 				-- mine
@@ -565,7 +571,7 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				if math.random() < world.config.accident_chance then
-					maybe_news(world, mono.name..' has been hurt while mining', 0.5)
+					maybe_news(world, mono.name..' was hurt while mining', 0.5)
 					mono.hp = mono.hp - world.config.accident_damage
 					be_sadder(mono, 0.6)
 				end
@@ -578,11 +584,7 @@ M.mono_ai = {
 					end
 
 					-- be lazy
-					if math.random() > mono.happiness then
-						mono.animation = 'lazy'
-						mono.timer = 1+math.random()*2
-					end
-					mono.can_break = false
+					be_lazy(world, mono, mono.happiness)
 					mono.target = nil
 				end
 
@@ -595,11 +597,7 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.position:magnitude() < world.monument.size + world.config.distance_to_target and mono.target == nil and mono.carrying ~= 'empty' then
 				-- be lazy
-				if math.random() > mono.happiness then
-					mono.animation = 'lazy'
-					mono.timer = 1+math.random()*2
-				end
-				mono.can_break = false
+				be_lazy(world, mono, mono.happiness)
 
 			elseif mono.position:magnitude() < world.monument.size + world.config.distance_to_target and mono.target == nil and mono.carrying ~= 'empty' then
 				-- build
@@ -824,44 +822,43 @@ end
 local function draw_chunk(world, x, y)
 	local pos = vector(x, y)
 	local chunk = M.get_chunk(world, pos)
-	if chunk.material ~= 'empty' then
-		local size = chunk.amount / world.config.resource_amount
+	if chunk.material == 'empty' then return end
+	local size = chunk.amount / world.config.resource_amount
 
-		if chunk.material == 'stone' then
-			raylib.draw_cube(
-				{x, size/2, y},
-				1,1.1,1,
-				world.colors[chunk.material]
-			)
-			raylib.draw_cube(
-				{x, size/2, y},
-				size*3, size, size*3,
-				world.colors[chunk.material]
-			)
+	if chunk.material == 'stone' then
+		raylib.draw_cube(
+			{x, size/2, y},
+			1,1.1,1,
+			world.colors[chunk.material]
+		)
+		raylib.draw_cube(
+			{x, size/2, y},
+			size*3, size, size*3,
+			world.colors[chunk.material]
+		)
 
-		elseif chunk.material == 'wood' then
-			raylib.draw_cube(
-				{x, size*1.5, y},
-				0.2, size*3+2, 0.2,
-				world.colors[chunk.material]
-			)
+	elseif chunk.material == 'wood' then
+		raylib.draw_cube(
+			{x, size*1.5, y},
+			0.2, size*3+2, 0.2,
+			world.colors[chunk.material]
+		)
 
-			raylib.draw_cube(
-				{x, size*3+3, y},
-				0.5, 1, 0.5,
-				world.colors.green
-			)
-			raylib.draw_cube(
-				{x, size*3+2, y},
-				1, 1, 1,
-				world.colors.green
-			)
-			raylib.draw_cube(
-				{x, size*3+1, y},
-				1.5, 1, 1.5,
-				world.colors.green
-			)
-		end
+		raylib.draw_cube(
+			{x, size*3+3, y},
+			0.5, 1, 0.5,
+			world.colors.green
+		)
+		raylib.draw_cube(
+			{x, size*3+2, y},
+			1, 1, 1,
+			world.colors.green
+		)
+		raylib.draw_cube(
+			{x, size*3+1, y},
+			1.5, 1, 1.5,
+			world.colors.green
+		)
 	end
 end
 
@@ -901,7 +898,7 @@ local function draw_mono(world, mono)
 	local forward = vector(1, 0)
 	local side = vector(0, 1)
 
-	if mono.animation == 'lazy' then
+	if mono.animation == 'sitting' then
 		raylib.draw_cube(
 			{0, 0.5, 0},
 			1, 1, 1,
@@ -915,12 +912,55 @@ local function draw_mono(world, mono)
 		)
 	end
 
+	if mono.animation == 'drinking' then
+		raylib.draw_cube(
+			{0.75, 0.3, 0},
+			0.2, 0.2, 0.2,
+			world.colors.cup
+		)
+		raylib.draw_cube(
+			{0.75, 0.31, 0},
+			0.18, 0.2, 0.18,
+			world.colors.coffee
+		)
+		raylib.draw_cube(
+			{0.85, 0.3, 0},
+			0.0125, 0.1, 0.1,
+			world.colors.starbucks
+		)
+		raylib.rlPushMatrix()
+		raylib.rlTranslatef(0.75, 0.4, 0)
+		raylib.rlRotatef(-37, 0, 0, 1)
+		raylib.draw_cube(
+			{0, 0.2, 0},
+			0.05, 0.43, 0.05,
+			world.colors.straw
+		)
+		raylib.rlPopMatrix()
+
+		raylib.draw_cube(
+			{0.75, 0.35, 0.25},
+			0.05, 0.05, 0.5,
+			world.colors.cup
+		)
+		raylib.draw_cube(
+			{0.75, 0.25, 0.25},
+			0.05, 0.05, 0.5,
+			world.colors.cup
+		)
+		raylib.draw_cube(
+			{0.75, 0.3, 0.5},
+			0.05, 0.15, 0.05,
+			world.colors.cup
+		)
+	end
+
 	for m=-1, 1, 2 do
 		raylib.rlPushMatrix()
 		raylib.rlTranslatef(m*side.x/4, 0.5, m*side.y/4)
 		if mono.animation == 'moving' then
 			raylib.rlRotatef(m*40*math.sin(5*mono_timer), 0, 0, 1)
-		elseif mono.animation == 'lazy' then
+		elseif mono.animation == 'sitting' then
 			raylib.rlRotatef(-90, 0, 0, 1)
 			raylib.rlTranslatef(-0.45, -0.5, 0)
 		end
@@ -938,8 +978,16 @@ local function draw_mono(world, mono)
 
 		raylib.rlPushMatrix()
 		raylib.rlTranslatef(m*side.x/2, 1, m*side.y/2)
-		if mono.animation ~= 'mining' and mono.carrying ~= 'empty' then
-			if mono.animation == 'lazy' then
+		if mono.animation == 'drinking' then
+			if m == 1 then
+				raylib.rlRotatef(-45, 0, 0, 1)
+			else
+				if mono.animation ~= 'mining' and mono.carrying ~= 'empty' then
+					raylib.rlRotatef(180, 0, 0, 1)
+				end
+			end
+		elseif mono.animation ~= 'mining' and mono.carrying ~= 'empty' then
+			if mono.animation == 'sitting' then
 				raylib.rlTranslatef(0, -0.5, 0)
 			end
 			raylib.rlRotatef(180, 0, 0, 1)
@@ -953,7 +1001,7 @@ local function draw_mono(world, mono)
 			else
 				raylib.rlRotatef(-m*30*math.sin(5*mono_timer), 0, 0, 1)
 			end
-		elseif mono.animation == 'lazy' then
+		elseif mono.animation == 'sitting' then
 			raylib.rlTranslatef(0, -0.5, 0)
 			raylib.rlRotatef(m*60, 1, 0, 0)
 		elseif mono.animation == 'building' then
@@ -1012,7 +1060,7 @@ local function draw_mono(world, mono)
 			eye_color = world.colors.black
 		end
 		local eye_height = 1
-		if mono.animation == 'lazy' then
+		if mono.animation == 'sitting' then
 			eye_height = 0.5
 		end
 		raylib.draw_cube(	-- eyes
@@ -1038,7 +1086,7 @@ local function draw_mono(world, mono)
 		if world.state ~= 'dethroning' or mono ~= world.architect then
 			raylib.rlPushMatrix()
 			raylib.rlTranslatef(forward.x/2 + m*side.x/6, 0.2, forward.y/2 + m*side.y/6)
-			if mono.animation ~= 'lazy' then raylib.rlTranslatef(0, 0.5, 0) end
+			if mono.animation ~= 'sitting' then raylib.rlTranslatef(0, 0.5, 0) end
 			raylib.rlRotatef(m*(mono.happiness-0.5)*40, 1, 0, 0)
 			raylib.rlTranslatef(0, 0, m*0.1)
 			raylib.draw_cube(	-- mouth sides
@@ -1050,14 +1098,14 @@ local function draw_mono(world, mono)
 		end
 	end
 	raylib.draw_cube(
-		{forward.x/2, mono.animation == 'lazy' and 0.2 or 0.7, forward.y/2},
+		{forward.x/2, mono.animation == 'sitting' and 0.2 or 0.7, forward.y/2},
 		0.1, 0.1, (world.state == 'dethroning' and mono == world.architect) and 0.1 or 0.4,
 		world.colors.black
 	)
 
 	if mono.animation ~= 'mining' and mono.carrying ~= 'empty' then
 		raylib.rlPushMatrix()
-		if mono.animation == 'lazy' then
+		if mono.animation == 'sitting' then
 			raylib.rlTranslatef(0, -0.5, 0)
 		end
 		raylib.draw_cube(	-- the material cube
@@ -1074,7 +1122,7 @@ local function draw_mono(world, mono)
 		hat_color = world.colors.yellow
 	end
 	local hat_height = 1.35
-	if mono.animation == 'lazy' then
+	if mono.animation == 'sitting' then
 		hat_height = 0.85
 	end
 	raylib.draw_cube(
@@ -1109,40 +1157,6 @@ local function draw_mono(world, mono)
 	end
 
 	raylib.rlPopMatrix()
-
-	-- debugging information
-	-- TODO: delete for final build
-	local color
-	if mono.animation == 'moving' then
-		color = world.colors.green
-	elseif mono.animation == 'standing' then
-		color = world.colors.blue
-	elseif mono.animation == 'mining' then
-		color = world.colors.red
-	elseif mono.animation == 'lazy' then
-		color = world.colors.white
-	elseif mono.animation == 'building' then
-		color = world.colors.black
-	end
-	raylib.draw_cube(
-		{mono.position.x, 2, mono.position.y},
-		0.2, 0.2, 0.2,
-		color
-	)
-
-	local endp = mono.position + vector(1, 0):rotate(angler)
-	raylib.draw_line(
-		mono.position.x, 1.5, mono.position.y,
-		endp.x, 1.5, endp.y,
-		world.colors.black
-	)
-	if mono.target then
-		raylib.draw_cube(
-			{mono.target.x, 1.5, mono.target.y},
-			0.1, 0.1, 0.1,
-			world.colors.white
-		)
-	end
 end
 
 local function draw_corpse(world, corpse)
@@ -1214,7 +1228,7 @@ end
 function M.draw(world, camera)
 	world.camera = camera
 
-	local fov = math.pi/3
+	local fov = math.pi/2
 	local angle = (vector(camera.dx, camera.dy) - vector(camera.x, camera.y)):angle()%(2*math.pi)
 	local lower =  (angle-fov)%(2*math.pi)
 	local higher = (angle+fov)%(2*math.pi)
@@ -1224,8 +1238,6 @@ function M.draw(world, camera)
 	local back = 5*(vector(camera.dx, camera.dy) - cam):normalized() - cam
 
 	-- TODO: optimize - instead of skipping, instead only iterate through ones we know we have to draw
-	local count = 0
-	local drawn = 0
 	local cx, cy= math.floor(camera.x), math.floor(camera.y)
 	for xo = -world.config.graphics.draw_distance, world.config.graphics.draw_distance do
 		local y_min = math.floor(math.sqrt(world.config.graphics.draw_distance^2 - xo^2))
@@ -1233,14 +1245,11 @@ function M.draw(world, camera)
 		for yo = -y_min, y_max do
 			local x = cx + xo
 			local y = cy + yo
-			count = count + 1
 			if is_visible((back + vector(x, y)):angle() % (2*math.pi), lower, higher) then
-				drawn = drawn + 1
 				draw_chunk(world, x, y)
 			end
 		end
 	end
-	print(drawn, count)
 
 	for _, mono in ipairs(world.monos) do
 		if is_visible((back + mono.position):angle() % (2*math.pi), lower, higher) then
@@ -1283,7 +1292,7 @@ Look on my works, ye Mighty, and despair!"
 Nothing beside remains. Round the decay
 Of that colossal wreck, boundless and bare
 The lone and level sands stretch far away.
-	--]]
+	]]
 
 	local story = [[
 The Monos want to build a monument to their greatness
@@ -1337,6 +1346,7 @@ Mouse - look around
 		end
 	end
 
+	-- TODO: debug information - remove?
 	local s = string.format('%.3f / %d - %d', world.time, #world.news.current, #world.news.queue)
 	local v = vector(raylib.measure_text_ex(s, 20))
 	raylib.draw_text(s, width-v.x-5, height-75, 20, world.colors.black)

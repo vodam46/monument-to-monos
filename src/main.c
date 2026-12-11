@@ -129,10 +129,7 @@ int main(void) {
 		}
 
 		const char* str = TextFormat("FPS: %d", GetFPS());
-		DrawTextEx(font, str, (Vector2){
-				0,
-				GetScreenHeight()-70
-				}, 20, 0, BLACK);
+		DrawTextEx(font, str, (Vector2){0, GetScreenHeight()-70}, 20, 0, BLACK);
 
 		EndDrawing();
 	}
