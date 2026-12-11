@@ -18,7 +18,6 @@
 -- TODO: activities for the monos to do when theyre being lazy
 		-- randomly choose from among them
 	-- sleep
-	-- drink coffee
 	-- smoke
 	-- play cards
 	-- just look around
@@ -161,7 +160,7 @@ M.default_config = {
 	news_speed = 150,
 
 	graphics = {
-		draw_distance = 75,
+		draw_distance = 90,
 		colors = {
 			monos = {168, 192, 144, 255},
 
@@ -340,10 +339,10 @@ function M.generate_chunk(world, position)
 	return chunk
 end
 
-function M.get_chunk(world, position)
-	local index = position.x..','..position.y
-	if not world.chunks[index] then
-		world.chunks[index] = M.generate_chunk(world, position)
+function M.get_chunk(world, x, y)
+	local index = x..','..y
+	if world.chunks[index] == nil then
+		world.chunks[index] = M.generate_chunk(world, vector(x, y))
 	end
 	return world.chunks[index]
 end
@@ -407,7 +406,7 @@ local function find_resource(world, mono)
 
 	while #eligible < world.config.selecting_resources do
 		local pos = vector(getSpiral(i)) + p
-		local chunk = M.get_chunk(world, pos)
+		local chunk = M.get_chunk(world, pos.x, pos.y)
 		if chunk.material ~= 'empty' then
 			table.insert(eligible, pos)
 		end
@@ -543,7 +542,7 @@ M.mono_ai = {
 			local target_dist
 			if mono.target then target_dist = (mono.position - mono.target):magnitude() end
 
-			if (mono.carrying == 'empty' and mono.target and M.get_chunk(world, mono.target).material == 'empty')
+			if (mono.carrying == 'empty' and mono.target and M.get_chunk(world, mono.target.x, mono.target.y).material == 'empty')
 				or (mono.target == nil and mono.carrying == 'empty' and mono.can_break == true) then
 				-- find material and be lazy
 				be_lazy(world, mono, mono.happiness-0.5)
@@ -566,7 +565,7 @@ M.mono_ai = {
 				mono.timer = 2
 				mono.can_break = true
 
-				local chunk = M.get_chunk(world, mono.target)
+				local chunk = M.get_chunk(world, mono.target.x, mono.target.y)
 				mono.carrying = chunk.material
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
@@ -577,7 +576,7 @@ M.mono_ai = {
 				end
 
 				if mono.hp > 0 then
-					local chunk = M.get_chunk(world, mono.target)
+					local chunk = M.get_chunk(world, mono.target.x, mono.target.y)
 					chunk.amount = chunk.amount - 1
 					if chunk.amount <= 0 then
 						chunk.material = 'empty'
@@ -787,7 +786,7 @@ local function update_news(world)
 
 	if #world.news.current > 0 then
 		local first = world.news.current[1]
-		if first.position < -raylib.measure_text(first.text, 20) then
+		if first.position < -raylib.measure_text(first.text, 40) then
 			table.remove(world.news.current, 1)
 		end
 	end
@@ -820,8 +819,7 @@ end
 
 -- TODO: prettier resource sites
 local function draw_chunk(world, x, y)
-	local pos = vector(x, y)
-	local chunk = M.get_chunk(world, pos)
+	local chunk = M.get_chunk(world, x, y)
 	if chunk.material == 'empty' then return end
 	local size = chunk.amount / world.config.resource_amount
 
@@ -1235,7 +1233,7 @@ function M.draw(world, camera)
 
 	local cam = vector(camera.x, camera.y)
 
-	local back = 5*(vector(camera.dx, camera.dy) - cam):normalized() - cam
+	local back = 20*(vector(camera.dx, camera.dy) - cam):normalized() - cam
 
 	-- TODO: optimize - instead of skipping, instead only iterate through ones we know we have to draw
 	local cx, cy= math.floor(camera.x), math.floor(camera.y)
@@ -1245,20 +1243,20 @@ function M.draw(world, camera)
 		for yo = -y_min, y_max do
 			local x = cx + xo
 			local y = cy + yo
-			if is_visible((back + vector(x, y)):angle() % (2*math.pi), lower, higher) then
+			if is_visible(math.atan2(y+back.y, x+back.x) % (2*math.pi), lower, higher) then
 				draw_chunk(world, x, y)
 			end
 		end
 	end
 
 	for _, mono in ipairs(world.monos) do
-		if is_visible((back + mono.position):angle() % (2*math.pi), lower, higher) then
+		if is_visible(math.atan2(mono.position.y + back.y, mono.position.x + back.x) % (2*math.pi), lower, higher) then
 			draw_mono(world, mono)
 		end
 	end
 
 	for _, corpse in ipairs(world.corpses) do
-		if is_visible((back + corpse.position):angle() % (2*math.pi), lower, higher) then
+		if is_visible(math.atan2(corpse.position.y + back.y, corpse.position.x + back.x) % (2*math.pi), lower, higher) then
 			draw_corpse(world, corpse)
 		end
 	end

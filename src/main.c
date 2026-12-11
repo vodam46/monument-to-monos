@@ -88,7 +88,7 @@ int main(void) {
 		DrawCube((Vector3){camera.position.x, 100+camera.position.y, camera.position.z},
 				10, 10, 10, YELLOW);
 
-		DrawCube((Vector3){camera.position.x, -0.05f, camera.position.z}, 1024.0f, 0.1f, 1024.0f, GREEN);
+		DrawCube((Vector3){camera.position.x, -0.05f, camera.position.z}, 10000.0f, 0.1f, 10000.0f, GREEN);
 
 		lua_getfield(L, -1, "draw");
 
