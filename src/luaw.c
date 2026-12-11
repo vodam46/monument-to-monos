@@ -214,6 +214,11 @@ int lua_get_screen_height(lua_State* L) {
 	return 1;
 }
 
+int lua_getFPS(lua_State* L) {
+	lua_pushinteger(L, GetFPS());
+	return 1;
+}
+
 void create_raylib_table(lua_State* L) {
 	lua_newtable(L);
 
@@ -273,6 +278,10 @@ void create_raylib_table(lua_State* L) {
 	lua_rawset(L, -3);
 	lua_pushstring(L, "get_screen_height");
 	lua_pushcfunction(L, lua_get_screen_height);
+	lua_rawset(L, -3);
+
+	lua_pushstring(L, "getFPS");
+	lua_pushcfunction(L, lua_getFPS);
 	lua_rawset(L, -3);
 
 	lua_setglobal(L, "raylib");

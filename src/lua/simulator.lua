@@ -134,9 +134,10 @@ local M = {}
 M.default_config = {
 	population = 100,
 	materials = {
-		{name='empty', colors = {0, 0, 0, 0},         chance = 75, like=false},
-		{name='stone', colors = {136, 140, 141, 255}, chance = 1,  like=true },
-		{name='wood',  colors = {255, 165, 79, 255},  chance = 2,  like=true },
+		{name='empty',   colors = {0, 0, 0, 0},         chance = 200, like=false},
+		{name='stone',   colors = {146, 150, 151, 255}, chance = 3,  like=true },
+		{name='wood',    colors = {255, 165, 79, 255},  chance = 5,  like=true },
+		{name='marble',  colors = {231, 233, 234, 255},  chance = 1,  like=true },
 		-- TODO: more materials - dirt, uranium, typical monument materials (marble, bronze, metal, glass)
 		-- TODO: generalize the rendering of it? - how
 	},
@@ -156,11 +157,12 @@ M.default_config = {
 	attack_cooldown = 1,
 	damage = 0.1,
 
-	news_offset = 200,
+	news_offset = 50,
 	news_speed = 150,
 
 	graphics = {
 		draw_distance = 90,
+		back_camera = 10,
 		colors = {
 			monos = {168, 192, 144, 255},
 
@@ -513,7 +515,7 @@ local function walk_by_corpse(world, mono)
 	for _, corpse in ipairs(world.corpses) do
 		if (corpse.position - pos):magnitude() < 2 then
 			be_sadder(mono, 0.8)
-			maybe_news(world, mono.name.." stepped in someone's blood", 0.5)
+			maybe_news(world, mono.name.." stepped in someone's blood", 0.4)
 			mono.seen_corpse = true
 			return
 		end
@@ -570,7 +572,7 @@ M.mono_ai = {
 
 			elseif mono.can_break == true and mono.target and target_dist < world.config.distance_to_target then
 				if math.random() < world.config.accident_chance then
-					maybe_news(world, mono.name..' was hurt while mining', 0.5)
+					maybe_news(world, mono.name..' was hurt while mining', 0.4)
 					mono.hp = mono.hp - world.config.accident_damage
 					be_sadder(mono, 0.6)
 				end
@@ -776,11 +778,11 @@ end
 
 local function update_news(world)
 	local last = world.news.current[#world.news.current]
-	if (last == nil or (last.position + world.config.news_offset + vector(raylib.measure_text_ex(last.text, 40)).x) < raylib.get_screen_width())
+	if (last == nil or (last.position + world.config.news_offset + vector(raylib.measure_text_ex(last.text, 40)).x) < 1000)
 		and #world.news.queue > 0 then
 		table.insert(world.news.current, {
 			text = table.remove(world.news.queue, 1),
-			position = raylib.get_screen_width()
+			position = 1000
 		})
 	end
 
@@ -819,6 +821,7 @@ end
 
 -- TODO: prettier resource sites
 local function draw_chunk(world, x, y)
+	if math.abs(x) <= world.config.monument_space.x and math.abs(y) <= world.config.monument_space.y then return end
 	local chunk = M.get_chunk(world, x, y)
 	if chunk.material == 'empty' then return end
 	local size = chunk.amount / world.config.resource_amount
@@ -856,6 +859,32 @@ local function draw_chunk(world, x, y)
 			{x, size*3+1, y},
 			1.5, 1, 1.5,
 			world.colors.green
+		)
+	elseif chunk.material == 'marble' then
+		raylib.draw_cube(
+			{x, size/4, y},
+			1, size/2, 1,
+			world.colors[chunk.material]
+		)
+		raylib.draw_cube(
+			{x, size/6, y},
+			2, size/3, 2,
+			world.colors[chunk.material]
+		)
+		-- for xo=-1,1,2 do
+		-- 	for yo=-1,1,2 do
+		-- 		raylib.draw_cube(
+		-- 			{x+xo*0.5, size/6, y+yo*0.5},
+		-- 			1, size/3, 1,
+		-- 			world.colors[chunk.material]
+		-- 		)
+		-- 	end
+		-- end
+	else
+		raylib.draw_cube(
+			{x, 0.5, y},
+			1, 1, 1,
+			world.colors[chunk.material]
 		)
 	end
 end
@@ -1199,10 +1228,9 @@ local function draw_corpse(world, corpse)
 		hat_color
 	)
 
-	-- TODO: make it look more like a pool of blood
 	raylib.draw_cube(
-		{0, 0, 0},
-		3, 0.1, 3,
+		{0, 0.1, 0},
+		3, 0.2, 3,
 		world.colors.red
 	)
 	raylib.rlPopMatrix()
@@ -1233,7 +1261,7 @@ function M.draw(world, camera)
 
 	local cam = vector(camera.x, camera.y)
 
-	local back = 20*(vector(camera.dx, camera.dy) - cam):normalized() - cam
+	local back = world.config.graphics.back_camera*(vector(camera.dx, camera.dy) - cam):normalized() - cam
 
 	-- TODO: optimize - instead of skipping, instead only iterate through ones we know we have to draw
 	local cx, cy= math.floor(camera.x), math.floor(camera.y)
@@ -1262,8 +1290,8 @@ function M.draw(world, camera)
 	end
 
 	raylib.draw_cube(
-		{0, 0, 0},
-		2, 0.1, 2,
+		{0, 0.1, 0},
+		2, 0.05, 2,
 		world.colors.grey
 	)
 
@@ -1273,6 +1301,11 @@ end
 function M.draw2d(world)
 	local width = raylib.get_screen_width()
 	local height = raylib.get_screen_height()
+
+	local wm = width/1000
+	local hm = height/1000
+
+	local font_height = 10*math.max(wm, hm)
 
 
 	--[[
@@ -1302,14 +1335,14 @@ But not everyone agrees
 And soon the Monos get angry
 And kill the architect
 And then they vote again]]
-	local dims_story = vector(raylib.measure_text_ex(story, 20)) + vector(10, 10)
-	raylib.draw_rectangle(0, 0, dims_story.x+10, dims_story.y+50, world.colors.clearwhite)
-	raylib.draw_text("Monument to Monos", 5, 5, 40, world.colors.black)
-	raylib.draw_text(story, 5, 45, 20, world.colors.black)
+	local dims_story = vector(raylib.measure_text_ex(story, font_height)) + vector(font_height/2, font_height/2)
+	raylib.draw_rectangle(0, 0, dims_story.x+font_height/2, dims_story.y+font_height*2+font_height/2, world.colors.clearwhite)
+	raylib.draw_text("Monument to Monos", 5, 5, font_height*2, world.colors.black)
+	raylib.draw_text(story, 5, font_height*2+5, font_height, world.colors.black)
 
 	-- TODO: explanation of the cycle?
 	local information = [[
-WASD - standard
+WASD - move around
 Shift - down
 Space - up
 Mouse - look around
@@ -1319,35 +1352,43 @@ Mouse - look around
 				..(world.architect and ('\nCurrent architect: '..world.architect.name..'') or ''),
 				#world.monos, world.config.population,
 				world.state)
-	local dims_controls = vector(raylib.measure_text_ex(information, 20)) + vector(10,10)
+	local dims_controls = vector(raylib.measure_text_ex(information, font_height)) + vector(font_height/2, font_height/2)
 	raylib.draw_rectangle(width-dims_controls.x, 0, dims_controls.x, dims_controls.y, world.colors.clearwhite)
-	raylib.draw_text(information, width-dims_controls.x+5, 5, 20, world.colors.black)
+	raylib.draw_text(information, width-dims_controls.x+font_height/5, font_height/5, font_height, world.colors.black)
 
 	if #world.news.current ~= 0 then
 		raylib.draw_rectangle(
-			0, height-45,
-			width, 45,
+			0, height-font_height*2,
+			width, font_height*2,
 			world.colors.white
 		)
 		raylib.draw_rectangle(
-			0, height-50,
-			width, 5,
+			0, height-font_height*2 - font_height/5,
+			width, font_height/5,
 			world.colors.red
 		)
 		for _, news in ipairs(world.news.current) do
 			raylib.draw_text(
 				news.text,
-				news.position,
-				height-40,
-				40, world.colors.black
+				news.position*wm,
+				height-font_height*2,
+				font_height*2, world.colors.black
 			)
 		end
 	end
+	-- const char* str = TextFormat("FPS: %d", GetFPS());
+	-- DrawTextEx(font, str, (Vector2){0, GetScreenHeight()-70}, 20, 0, BLACK);
 
 	-- TODO: debug information - remove?
-	local s = string.format('%.3f / %d - %d', world.time, #world.news.current, #world.news.queue)
-	local v = vector(raylib.measure_text_ex(s, 20))
-	raylib.draw_text(s, width-v.x-5, height-75, 20, world.colors.black)
+	local s = string.format('%.1f s / %d FPS / %d - %d', world.time, raylib.getFPS(), #world.news.current, #world.news.queue)
+	local v = vector(raylib.measure_text_ex(s, font_height))
+	raylib.draw_text(s, width-v.x-5, height-font_height*3-font_height/5, font_height, world.colors.black)
+
+	if world.state == 'dethroning' then
+		local text = 'KILL THE ARCHITECT!'
+		local dims = vector(raylib.measure_text_ex(text, font_height*5))
+		raylib.draw_text(text, width/2 - dims.x/2, height/2 - dims.y/2, font_height*5, world.colors.red)
+	end
 end
 
 return M

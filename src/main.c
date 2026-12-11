@@ -74,7 +74,7 @@ int main(void) {
 
 		lua_getfield(L, -1, "update");
 		lua_pushnumber(L, dt
-				* (IsKeyDown(KEY_LEFT_ALT) ? 10 : 1)
+				* (IsKeyDown(KEY_HOME) ? 10 : 1)
 				);
 		lua_pcall(L, 1, 0, 0);
 
@@ -128,8 +128,6 @@ int main(void) {
 			break;
 		}
 
-		const char* str = TextFormat("FPS: %d", GetFPS());
-		DrawTextEx(font, str, (Vector2){0, GetScreenHeight()-70}, 20, 0, BLACK);
 
 		EndDrawing();
 	}

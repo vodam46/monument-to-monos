@@ -17,11 +17,15 @@ function M.restart()
 end
 
 function M.load()
-	require'jit.p'.start("2m1i1l")
+	-- require'jit.p'.start("2m1i1l")
 
 	math.randomseed(os.time())
 
 	create_world()
+end
+
+function M.stop()
+	-- require'jit.p'.stop()
 end
 
 function M.update(dt)
@@ -34,11 +38,6 @@ end
 
 function M.draw2d()
 	sim.draw2d(world)
-end
-
-
-function M.stop()
-	require'jit.p'.stop()
 end
 
 return M

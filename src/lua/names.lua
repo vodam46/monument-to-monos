@@ -55,8 +55,14 @@ Tereza
 Paul
 Petr
 Pavel
-
+Jules
+Auguste
+Rodin
+Leonardo
+Gertrůda
+Přemysl
 ]]
+
 
 local names_arr = {}
 for name in names:gmatch('[^ \r\n]+') do
